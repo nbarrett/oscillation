@@ -4,10 +4,11 @@ import { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
 import { useGameStore } from '@/stores/game-store';
 import { log, formatLatLong } from '@/lib/utils';
+import { useShallow } from "zustand/react/shallow";
 
 export default function RecordMapCentreAndZoom() {
   const map = useMap();
-  const { setMapZoom, setMapCentre } = useGameStore();
+  const { setMapZoom, setMapCentre } = useGameStore(useShallow((s) => ({ setMapZoom: s.setMapZoom, setMapCentre: s.setMapCentre })));
 
   useEffect(() => {
     if (!map) {

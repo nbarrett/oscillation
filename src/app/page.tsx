@@ -17,6 +17,9 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { cn } from "@/lib/cn"
+import { cancelRoadDataLoad, loadRoadData } from "@/lib/road-data"
+import { AREA_SIZE_PRESETS } from "@/lib/area-size"
+import { useShallow } from "zustand/react/shallow"
 
 const DiceRoller = dynamic(() => import("@/components/DiceRoller"), { ssr: false })
 const PlayerPositions = dynamic(() => import("@/components/PlayerPositions"), { ssr: false })
@@ -79,18 +82,34 @@ function RoadDataIndicator() {
 
   if (phase !== "playing" || roadDataStatus === "loaded") return null
 
+  function restartRoadData() {
+    cancelRoadDataLoad()
+    const { players, localPlayerName, currentPlayerName, areaSize, setRoadDataStatus, triggerPreviewRecompute } = useGameStore.getState()
+    const player = players.find((p) => p.name === localPlayerName) ?? players.find((p) => p.name === currentPlayerName) ?? players[0]
+    setRoadDataStatus("idle")
+    if (player) {
+      void loadRoadData(player.position[0], player.position[1], AREA_SIZE_PRESETS[areaSize].roadRadiusKm)
+    }
+    triggerPreviewRecompute()
+  }
+
   return (
     <div className="absolute bottom-3 left-3 z-1000">
-      <div className={cn(
-        "px-3 py-1.5 rounded-lg text-xs font-medium shadow-lg",
-        roadDataStatus === "loading" && "bg-amber-500/90 text-white animate-pulse",
-        roadDataStatus === "error" && "bg-red-500/90 text-white",
-        roadDataStatus === "idle" && "bg-muted/90 text-muted-foreground",
-      )}>
-        {roadDataStatus === "loading" && "Loading roads..."}
-        {roadDataStatus === "error" && "Road data failed"}
-        {roadDataStatus === "idle" && "Roads not loaded"}
-      </div>
+      <button
+        type="button"
+        onClick={restartRoadData}
+        title={roadDataStatus === "loading" ? "Restart loading roads" : "Load roads"}
+        className={cn(
+          "px-3 py-1.5 rounded-lg text-xs font-medium shadow-lg cursor-pointer",
+          roadDataStatus === "loading" && "bg-amber-500/90 text-white animate-pulse",
+          roadDataStatus === "error" && "bg-red-500/90 text-white",
+          roadDataStatus === "idle" && "bg-muted/90 text-muted-foreground",
+        )}
+      >
+        {roadDataStatus === "loading" && "Loading roads... (tap to restart)"}
+        {roadDataStatus === "error" && "Road data failed - tap to retry"}
+        {roadDataStatus === "idle" && "Roads not loaded - tap to load"}
+      </button>
     </div>
   )
 }
@@ -114,7 +133,7 @@ function ChatToggleButton({ onClick }: { onClick: () => void }) {
 
 export default function GamePage() {
   const setAccessToken = useMapStore((state) => state.setAccessToken)
-  const { sessionId, sessionCode, playerId, phase, winnerName, leaveSession, creatorPlayerId } = useGameStore()
+  const { sessionId, sessionCode, playerId, phase, winnerName, leaveSession, creatorPlayerId } = useGameStore(useShallow((s) => ({ sessionId: s.sessionId, sessionCode: s.sessionCode, playerId: s.playerId, phase: s.phase, winnerName: s.winnerName, leaveSession: s.leaveSession, creatorPlayerId: s.creatorPlayerId })))
   const { data: tokenData } = trpc.token.getRawToken.useQuery()
   const { data: locations } = trpc.locations.getAll.useQuery()
   const [settingsExpanded, setSettingsExpanded] = useState(false)
@@ -129,7 +148,7 @@ export default function GamePage() {
 
   const sessionCheck = trpc.game.state.useQuery(
     { sessionId: sessionId! },
-    { enabled: !!sessionId, retry: false },
+    { enabled: !!sessionId, retry: false, select: (data) => data !== null },
   )
 
   useEffect(() => {

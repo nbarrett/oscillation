@@ -8,6 +8,7 @@ import { useDeckStore } from "@/stores/deck-store"
 import { useChatStore } from "@/stores/chat-store"
 import { type PoiCategory } from "@/lib/poi-categories"
 import { cardTriggerForPath } from "@/lib/turn-resolution"
+import { useShallow } from "zustand/react/shallow"
 
 export interface CardTrigger {
   type: "edge" | "motorway"
@@ -202,7 +203,7 @@ interface GameState {
   movePlayerTo: (playerName: string, newPosition: [number, number]) => void;
   handleDiceRoll: (result: number) => void;
   handleEndTurn: () => void;
-  playerRouteReceived: () => void;
+  playerRouteReceived: (playerName: string) => void;
   initialisePlayers: (startingPosition: [number, number]) => void;
   setSessionId: (sessionId: string | null) => void;
   setPlayerId: (playerId: string | null) => void;
@@ -575,9 +576,9 @@ export const useGameStore = create<GameState>()(
         });
       },
 
-      playerRouteReceived: () => {
+      playerRouteReceived: (playerName) => {
         const state = get();
-        const movedPlayer = state.players.find((p) => p.completedRoute !== null);
+        const movedPlayer = state.players.find((p) => p.name === playerName && p.completedRoute !== null);
         log.debug("playerRouteReceived: movedPlayer:", movedPlayer?.name);
         if (movedPlayer) {
           set({
@@ -709,7 +710,7 @@ export const useGameStore = create<GameState>()(
 );
 
 export const useCurrentPlayer = () => {
-  const { players, currentPlayerName } = useGameStore();
+  const { players, currentPlayerName } = useGameStore(useShallow((s) => ({ players: s.players, currentPlayerName: s.currentPlayerName })));
   return players.find((p) => p.name === currentPlayerName);
 };
 

@@ -25,6 +25,7 @@ import PoiCandidateMarkers from "./PoiCandidateMarkers";
 import SelectedPoiMarkers from "./SelectedPoiMarkers";
 import ObjectiveArrows from "./ObjectiveArrows";
 import { AREA_SIZE_PRESETS } from "@/lib/area-size";
+import { useShallow } from "zustand/react/shallow";
 
 function createBritishNationalGridCRS(): L.Proj.CRS | null {
   if (typeof window === "undefined") return null;
@@ -50,8 +51,8 @@ export default function MapWithCars() {
   const phase = useGameStore((s) => s.phase)
   const gameBounds = useGameStore((s) => s.gameBounds)
   const sessionId = useGameStore((s) => s.sessionId)
-  const { accessToken, mapLayer, mappingProvider } = useMapStore();
-  const { startingPosition } = useRouteStore();
+  const { accessToken, mapLayer, mappingProvider } = useMapStore(useShallow((s) => ({ accessToken: s.accessToken, mapLayer: s.mapLayer, mappingProvider: s.mappingProvider })));
+  const { startingPosition } = useRouteStore(useShallow((s) => ({ startingPosition: s.startingPosition })));
 
   const [map, setMap] = useState<L.Map | null>(null);
   const [britishNationalGridCRS, setBritishNationalGridCRS] = useState<L.Proj.CRS | null>(null);

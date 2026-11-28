@@ -13,9 +13,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import AddStartingPointDialog from "./AddStartingPointDialog"
+import { useShallow } from "zustand/react/shallow"
 
 export default function StartingPositionSelector() {
-  const { startingPosition, setStartingPosition, setNamedLocations, namedLocations } = useRouteStore()
+  const { startingPosition, setStartingPosition, setNamedLocations, namedLocations } = useRouteStore(useShallow((s) => ({ startingPosition: s.startingPosition, setStartingPosition: s.setStartingPosition, setNamedLocations: s.setNamedLocations, namedLocations: s.namedLocations })))
 
   const { data: locations, refetch } = trpc.locations.getAll.useQuery()
 

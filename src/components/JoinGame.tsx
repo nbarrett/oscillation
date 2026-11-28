@@ -25,6 +25,7 @@ import AddStartingPointDialog from "./AddStartingPointDialog"
 import { asTitle, timeAgo } from "@/lib/utils"
 import { type AreaSize, AREA_SIZES, AREA_SIZE_PRESETS, DEFAULT_AREA_SIZE } from "@/lib/area-size"
 import { POI_CATEGORIES, POI_CATEGORY_LABELS, MIN_POIS_PER_CATEGORY, type PoiValidationResult } from "@/lib/poi-categories"
+import { useShallow } from "zustand/react/shallow"
 
 const STEP_LABELS = ["Player", "Location", "Settings", "Review"] as const
 
@@ -168,8 +169,8 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   const [randomStagingPosts, setRandomStagingPosts] = useState(false)
   const [pickingRandom, setPickingRandom] = useState(false)
 
-  const { setSessionId, setPlayerId, setSessionCode, setCreatorPlayerId, showPreviewPaths, setShowPreviewPaths: showPreviewPathsSetter } = useGameStore()
-  const { preferredCar, setPreferredCar } = useCarStore()
+  const { setSessionId, setPlayerId, setSessionCode, setCreatorPlayerId, showPreviewPaths, setShowPreviewPaths: showPreviewPathsSetter } = useGameStore(useShallow((s) => ({ setSessionId: s.setSessionId, setPlayerId: s.setPlayerId, setSessionCode: s.setSessionCode, setCreatorPlayerId: s.setCreatorPlayerId, showPreviewPaths: s.showPreviewPaths, setShowPreviewPaths: s.setShowPreviewPaths })))
+  const { preferredCar, setPreferredCar } = useCarStore(useShallow((s) => ({ preferredCar: s.preferredCar, setPreferredCar: s.setPreferredCar })))
   const utils = trpc.useUtils()
   const { data: locations, refetch: refetchLocations } = trpc.locations.getAll.useQuery()
   const { data: availableGames } = trpc.game.list.useQuery(undefined, {

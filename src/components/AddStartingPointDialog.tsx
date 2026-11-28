@@ -22,6 +22,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { useShallow } from "zustand/react/shallow"
 
 interface AddStartingPointDialogProps {
   onSuccess: () => void
@@ -59,7 +60,7 @@ export default function AddStartingPointDialog({ onSuccess }: AddStartingPointDi
   const [isLoadingName, setIsLoadingName] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const { mapClickPosition, mapCentre } = useGameStore()
+  const { mapClickPosition, mapCentre } = useGameStore(useShallow((s) => ({ mapClickPosition: s.mapClickPosition, mapCentre: s.mapCentre })))
   const createLocation = trpc.locations.create.useMutation({
     onSuccess: () => {
       setOpen(false)

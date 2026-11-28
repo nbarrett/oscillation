@@ -17,6 +17,7 @@ import { firstPathTrigger } from "@/lib/deck-triggers"
 import { resolveEdgeCard, resolveMotorwayCard } from "@/lib/card-resolution"
 import { type GameBounds } from "@/lib/area-size"
 import { type DeckType, type ChanceCard, type EdgeCard, type MotorwayCard } from "@/lib/card-decks"
+import { useShallow } from "zustand/react/shallow"
 
 function distanceSq(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const dLat = lat2 - lat1
@@ -97,16 +98,18 @@ export default function BotTurnPlayer() {
     setMovementPath,
     setPendingServerUpdate,
     gameBounds,
-  } = useGameStore()
-  const { addNotification } = useNotificationStore()
-  const { missedTurns, decrementMissedTurns, obstructions } = useDeckStore()
-  const { startingPosition } = useRouteStore()
+  } = useGameStore(useShallow((s) => ({ currentPlayerName: s.currentPlayerName, players: s.players, sessionId: s.sessionId, playerId: s.playerId, phase: s.phase, gameTurnState: s.gameTurnState, selectedPois: s.selectedPois, poiCandidates: s.poiCandidates, pickingPlayerIndex: s.pickingPlayerIndex, setDiceResult: s.setDiceResult, setDiceValues: s.setDiceValues, setDiceRolling: s.setDiceRolling, setGameTurnState: s.setGameTurnState, setCurrentPlayer: s.setCurrentPlayer, clearGridSelections: s.clearGridSelections, setPlayerStartGridKey: s.setPlayerStartGridKey, setMovementPath: s.setMovementPath, setPendingServerUpdate: s.setPendingServerUpdate, gameBounds: s.gameBounds })))
+  const { addNotification } = useNotificationStore(useShallow((s) => ({ addNotification: s.addNotification })))
+  const { missedTurns, decrementMissedTurns, obstructions } = useDeckStore(useShallow((s) => ({ missedTurns: s.missedTurns, decrementMissedTurns: s.decrementMissedTurns, obstructions: s.obstructions })))
+  const { startingPosition } = useRouteStore(useShallow((s) => ({ startingPosition: s.startingPosition })))
   const pubs = usePubStore(s => s.pubs)
   const spires = useSpireStore(s => s.spires)
   const towers = useTowerStore(s => s.towers)
   const phones = usePhoneStore(s => s.phones)
   const schools = useSchoolStore(s => s.schools)
-  const botTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const turnTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+  const activeBotRef = useRef<string | null>(null)
 
   const rollDiceMutation = trpc.game.rollDice.useMutation()
   const endTurnMutation = trpc.game.endTurn.useMutation()
@@ -133,37 +136,79 @@ export default function BotTurnPlayer() {
     && currentPlayerName?.startsWith("Bot ")
     && gameTurnState === GameTurnState.DICE_ROLLED
 
+  function clearTurnTimers() {
+    for (const timer of turnTimersRef.current) {
+      clearTimeout(timer)
+    }
+    turnTimersRef.current.clear()
+  }
+
+  function isBotsTurn(botName: string): boolean {
+    const state = useGameStore.getState()
+    return activeBotRef.current === botName
+      && state.phase === "playing"
+      && state.currentPlayerName === botName
+  }
+
+  function scheduleForBot(botName: string, delayMs: number, action: () => void) {
+    const timer = setTimeout(() => {
+      turnTimersRef.current.delete(timer)
+      if (isBotsTurn(botName)) {
+        action()
+      }
+    }, delayMs)
+    turnTimersRef.current.add(timer)
+  }
+
+  function releaseBot(botName: string) {
+    if (activeBotRef.current === botName) {
+      activeBotRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      clearTurnTimers()
+      activeBotRef.current = null
+      if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
+    }
+  }, [])
+
   useEffect(() => {
     if (!isBotNeedingPick || !sessionId || !playerId) return
 
-    if (botTimerRef.current) clearTimeout(botTimerRef.current)
+    if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
 
-    botTimerRef.current = setTimeout(() => {
+    pickTimerRef.current = setTimeout(() => {
       playBotPick()
     }, 1200)
 
     return () => {
-      if (botTimerRef.current) clearTimeout(botTimerRef.current)
+      if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
     }
   }, [isBotNeedingPick, pickingPlayerIndex, sessionId, playerId])
 
   useEffect(() => {
-    if ((!isBotNeedingRoll && !isBotNeedingMove) || !sessionId || !playerId) return
-
-    if (botTimerRef.current) clearTimeout(botTimerRef.current)
-
-    botTimerRef.current = setTimeout(() => {
-      if (isBotNeedingMove) {
-        resumeBotMove()
-      } else {
-        playBotTurn()
-      }
-    }, 900)
-
-    return () => {
-      if (botTimerRef.current) clearTimeout(botTimerRef.current)
+    const activeBot = activeBotRef.current
+    if (activeBot && (activeBot !== currentPlayerName || phase !== "playing")) {
+      clearTurnTimers()
+      activeBotRef.current = null
     }
-  }, [isBotNeedingRoll, isBotNeedingMove, currentPlayerName, sessionId, playerId])
+
+    if ((!isBotNeedingRoll && !isBotNeedingMove) || !sessionId || !playerId || !currentPlayerName) return
+    if (activeBotRef.current === currentPlayerName) return
+
+    const botName = currentPlayerName
+    const resuming = !!isBotNeedingMove
+    activeBotRef.current = botName
+    scheduleForBot(botName, 900, () => {
+      if (resuming) {
+        resumeBotMove(botName)
+      } else {
+        playBotTurn(botName)
+      }
+    })
+  }, [isBotNeedingRoll, isBotNeedingMove, currentPlayerName, phase, sessionId, playerId])
 
   function playBotPick() {
     if (!sessionId || !playerId) return
@@ -179,11 +224,16 @@ export default function BotTurnPlayer() {
     pickPoiMutation.mutate({ sessionId, playerId, osmId: chosen.osmId, category: chosen.category })
   }
 
-  function advanceToNextPlayer() {
+  function advanceToNextPlayer(botName: string) {
+    if (useGameStore.getState().currentPlayerName !== botName) {
+      releaseBot(botName)
+      return
+    }
+    clearTurnTimers()
     botCollectedPoiRef.current = []
     botReturnToStartRef.current = false
     const state = useGameStore.getState()
-    const currentIndex = state.players.findIndex(p => p.name === currentPlayerName)
+    const currentIndex = state.players.findIndex(p => p.name === botName)
     const nextIndex = (currentIndex + 1) % state.players.length
     const nextPlayer = state.players[nextIndex]
 
@@ -197,10 +247,11 @@ export default function BotTurnPlayer() {
     if (nextPlayer) {
       setCurrentPlayer(nextPlayer.name)
     }
+    releaseBot(botName)
   }
 
-  function processBotCardEffect(card: ChanceCard) {
-    if (!sessionId || !playerId || !currentPlayerName) return
+  function processBotCardEffect(botName: string, card: ChanceCard) {
+    if (!sessionId || !playerId) return
 
     const deckStore = useDeckStore.getState()
     const effect = card.effect
@@ -213,7 +264,7 @@ export default function BotTurnPlayer() {
           effectType: "miss_turn",
           missedTurns: effect.turns,
         })
-        deckStore.setMissedTurns(currentPlayerName, effect.turns)
+        deckStore.setMissedTurns(botName, effect.turns)
         break
 
       case "return_to_start":
@@ -244,7 +295,7 @@ export default function BotTurnPlayer() {
         break
 
       case "place_obstruction": {
-        const botPlayer = players.find(p => p.name === currentPlayerName)
+        const botPlayer = useGameStore.getState().players.find(p => p.name === botName)
         if (botPlayer) {
           const snapped = nearestRoadPosition(botPlayer.position[0], botPlayer.position[1])
           const pos = snapped ?? botPlayer.position
@@ -280,6 +331,8 @@ export default function BotTurnPlayer() {
   }
 
   function computeBotPath(botName: string, total: number) {
+    const players = useGameStore.getState().players
+    const obstructions = useDeckStore.getState().obstructions
     const botPlayer = players.find(p => p.name === botName)
     if (!botPlayer) return null
 
@@ -388,20 +441,20 @@ export default function BotTurnPlayer() {
   function botMoveAndEndTurn(botName: string, total: number, dice1: number, dice2: number) {
     if (!sessionId || !playerId) return
 
-    const botPlayer = players.find(p => p.name === botName)
-    if (!botPlayer) return
-
     const result = computeBotPath(botName, total)
-    if (!result) return
+    if (!result) {
+      releaseBot(botName)
+      return
+    }
     const { finalDestination, finalDestinationGridKey, movePath } = result
 
     if (movePath && movePath.length > 0) {
       setMovementPath(movePath)
     }
 
-    botTimerRef.current = setTimeout(() => {
+    scheduleForBot(botName, 1400, () => {
       botExecuteMove(botName, dice1, dice2, finalDestination, finalDestinationGridKey, movePath)
-    }, 1400)
+    })
   }
 
   function botExecuteMove(
@@ -414,8 +467,12 @@ export default function BotTurnPlayer() {
   ) {
     if (!sessionId || !playerId) return
 
+    const players = useGameStore.getState().players
     const botPlayer = players.find(p => p.name === botName)
-    if (!botPlayer) return
+    if (!botPlayer) {
+      releaseBot(botName)
+      return
+    }
 
     if (finalDestination) {
       const routeWaypoints: [number, number][] = [botPlayer.position]
@@ -451,7 +508,7 @@ export default function BotTurnPlayer() {
       const deckStore = useDeckStore.getState()
       const colors = ["blue", "yellow", "green"] as const
       if (dice1 <= 4) {
-        const botPlayer = players.find(p => p.name === botName)
+        const botPlayer = useGameStore.getState().players.find(p => p.name === botName)
         if (botPlayer) {
           const snapped = nearestRoadPosition(botPlayer.position[0], botPlayer.position[1])
           const pos = snapped ?? botPlayer.position
@@ -479,7 +536,7 @@ export default function BotTurnPlayer() {
         {
           onSuccess: (result) => {
             if (result?.card && result.card.deck === "chance") {
-              processBotCardEffect(result.card as ChanceCard)
+              processBotCardEffect(botName, result.card as ChanceCard)
             }
             completeBotTurn(botName, finalDestination, visitedPoiIds, movePath)
           },
@@ -501,6 +558,7 @@ export default function BotTurnPlayer() {
     movePath: string[] | undefined,
   ) {
     if (!sessionId || !playerId) return
+    if (!isBotsTurn(botName)) return
 
     if (visitedPoiIds.length > 0) {
       botCollectedPoiRef.current = [...new Set([...botCollectedPoiRef.current, ...visitedPoiIds])]
@@ -522,7 +580,7 @@ export default function BotTurnPlayer() {
       setDiceResult(null)
       setDiceValues(null)
       setGameTurnState(GameTurnState.ROLL_DICE)
-      botTimerRef.current = setTimeout(() => playBotTurn(), 1500)
+      scheduleForBot(botName, 1500, () => playBotTurn(botName))
       return
     }
 
@@ -543,39 +601,48 @@ export default function BotTurnPlayer() {
       movePath: endPath,
     }, {
       onSuccess: () => {
+        advanceToNextPlayer(botName)
         void utils.game.state.invalidate()
       },
       onError: () => {
         setPendingServerUpdate(false)
+        releaseBot(botName)
       },
     })
-
-    advanceToNextPlayer()
   }
 
-  function resumeBotMove() {
-    if (!sessionId || !playerId || !currentPlayerName) return
+  function resumeBotMove(botName: string) {
+    if (!sessionId || !playerId) return
 
     const state = useGameStore.getState()
     const storedDiceValues = state.diceValues
     const total = state.diceResult
     if (!total || !storedDiceValues) {
-      advanceToNextPlayer()
+      playBotTurn(botName)
       return
     }
 
     setPendingServerUpdate(true)
-    botMoveAndEndTurn(currentPlayerName, total, storedDiceValues[0], storedDiceValues[1])
+    botMoveAndEndTurn(botName, total, storedDiceValues[0], storedDiceValues[1])
   }
 
-  function playBotTurn() {
-    if (!sessionId || !playerId || !currentPlayerName) return
+  function playBotTurn(botName: string) {
+    if (!sessionId || !playerId) return
 
-    const botMissed = missedTurns[currentPlayerName] ?? 0
+    const botMissed = useDeckStore.getState().missedTurns[botName] ?? 0
     if (botMissed > 0) {
-      decrementMissedTurns(currentPlayerName)
-      skipMissedTurnMutation.mutate({ sessionId, playerId })
-      advanceToNextPlayer()
+      decrementMissedTurns(botName)
+      setPendingServerUpdate(true)
+      skipMissedTurnMutation.mutate({ sessionId, playerId }, {
+        onSuccess: () => {
+          advanceToNextPlayer(botName)
+          void utils.game.state.invalidate()
+        },
+        onError: () => {
+          setPendingServerUpdate(false)
+          releaseBot(botName)
+        },
+      })
       return
     }
 
@@ -593,21 +660,22 @@ export default function BotTurnPlayer() {
       dice2,
     }, {
       onError: () => {
+        clearTurnTimers()
         setDiceRolling(false)
         setPendingServerUpdate(false)
-        advanceToNextPlayer()
+        releaseBot(botName)
       },
     })
 
-    botTimerRef.current = setTimeout(() => {
+    scheduleForBot(botName, 2000, () => {
       setDiceRolling(false)
       setDiceValues([dice1, dice2])
       useGameStore.getState().handleDiceRoll(total)
 
-      botTimerRef.current = setTimeout(() => {
-        botMoveAndEndTurn(currentPlayerName!, total, dice1, dice2)
-      }, 3000)
-    }, 2000)
+      scheduleForBot(botName, 3000, () => {
+        botMoveAndEndTurn(botName, total, dice1, dice2)
+      })
+    })
   }
 
   return null

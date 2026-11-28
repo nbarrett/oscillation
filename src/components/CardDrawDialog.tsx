@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { POI_CATEGORY_LABELS, type PoiCategory } from "@/lib/poi-categories"
 import { type GameCard, type ChanceCard, type DeckType } from "@/lib/card-decks"
 import { useDeckStore } from "@/stores/deck-store"
+import { useShallow } from "zustand/react/shallow"
 
 interface PoiCardData {
   title: string
@@ -59,7 +60,7 @@ function chanceActionLabel(card: ChanceCard): string {
 }
 
 export default function CardDrawDialog({ card, deckCard, onClose, onDeckCardClose }: CardDrawDialogProps) {
-  const { setPlacingObstruction, setRemovingObstruction, setExtraThrow } = useDeckStore()
+  const { setPlacingObstruction, setRemovingObstruction, setExtraThrow } = useDeckStore(useShallow((s) => ({ setPlacingObstruction: s.setPlacingObstruction, setRemovingObstruction: s.setRemovingObstruction, setExtraThrow: s.setExtraThrow })))
 
   if (deckCard) {
     const icon = DECK_ICONS[deckCard.deck]

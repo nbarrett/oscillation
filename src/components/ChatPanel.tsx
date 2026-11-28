@@ -9,6 +9,7 @@ import { carImageForStyle } from "@/stores/car-store"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/cn"
 import { emojify, searchEmoji } from "@/lib/emoji"
+import { useShallow } from "zustand/react/shallow"
 
 function formatTime(iso: string): string {
   const d = new Date(iso)
@@ -32,7 +33,7 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
   const playerId = useGameStore((s) => s.playerId)
   const localPlayerName = useGameStore((s) => s.localPlayerName)
 
-  const { messages, lastMessageId, addMessages, updateMessage } = useChatStore()
+  const { messages, lastMessageId, addMessages, updateMessage } = useChatStore(useShallow((s) => ({ messages: s.messages, lastMessageId: s.lastMessageId, addMessages: s.addMessages, updateMessage: s.updateMessage })))
   const [text, setText] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)

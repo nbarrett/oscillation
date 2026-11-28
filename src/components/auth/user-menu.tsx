@@ -11,10 +11,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { User, LogOut, Settings } from "lucide-react"
+import { useShallow } from "zustand/react/shallow"
 
 export function UserMenu() {
   const { data: session, status } = useSession()
-  const { sessionId, playerId, leaveSession } = useGameStore()
+  const { sessionId, playerId, leaveSession } = useGameStore(useShallow((s) => ({ sessionId: s.sessionId, playerId: s.playerId, leaveSession: s.leaveSession })))
   const utils = trpc.useUtils()
 
   const leaveMutation = trpc.game.leave.useMutation({

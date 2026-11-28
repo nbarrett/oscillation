@@ -8,6 +8,7 @@ import { useDeckStore } from "@/stores/deck-store"
 import { areaSizeBounds, type AreaSize } from "@/lib/area-size"
 import { gridKeyToLatLng, setPathfindingBounds } from "@/lib/road-data"
 import { log } from "@/lib/utils"
+import { useShallow } from "zustand/react/shallow"
 
 function samePlayers(local: Player[], next: Player[]): boolean {
   if (local.length !== next.length) return false
@@ -25,9 +26,9 @@ function samePlayers(local: Player[], next: Player[]): boolean {
 }
 
 export default function GameSync() {
-  const { sessionId, playerId, players: localPlayers, setPlayers, setCurrentPlayer, setDiceResult, setDiceValues, setGameTurnState, setLocalPlayerName, setAreaSize, setGameBounds, setPhase, setCreatorPlayerId, setSelectedPois, setPoiCandidates, setPickingPlayerIndex, setWinnerName, leaveSession, setTokenInventory, setActivityLog, setRemotePreviewPath, setStartPosition } = useGameStore()
-  const { addNotification } = useNotificationStore()
-  const { initDecks, setObstructions, setMissedTurns } = useDeckStore()
+  const { sessionId, playerId, players: localPlayers, setPlayers, setCurrentPlayer, setDiceResult, setDiceValues, setGameTurnState, setLocalPlayerName, setAreaSize, setGameBounds, setPhase, setCreatorPlayerId, setSelectedPois, setPoiCandidates, setPickingPlayerIndex, setWinnerName, leaveSession, setTokenInventory, setActivityLog, setRemotePreviewPath, setStartPosition } = useGameStore(useShallow((s) => ({ sessionId: s.sessionId, playerId: s.playerId, players: s.players, setPlayers: s.setPlayers, setCurrentPlayer: s.setCurrentPlayer, setDiceResult: s.setDiceResult, setDiceValues: s.setDiceValues, setGameTurnState: s.setGameTurnState, setLocalPlayerName: s.setLocalPlayerName, setAreaSize: s.setAreaSize, setGameBounds: s.setGameBounds, setPhase: s.setPhase, setCreatorPlayerId: s.setCreatorPlayerId, setSelectedPois: s.setSelectedPois, setPoiCandidates: s.setPoiCandidates, setPickingPlayerIndex: s.setPickingPlayerIndex, setWinnerName: s.setWinnerName, leaveSession: s.leaveSession, setTokenInventory: s.setTokenInventory, setActivityLog: s.setActivityLog, setRemotePreviewPath: s.setRemotePreviewPath, setStartPosition: s.setStartPosition })))
+  const { addNotification } = useNotificationStore(useShallow((s) => ({ addNotification: s.addNotification })))
+  const { initDecks, setObstructions, setMissedTurns } = useDeckStore(useShallow((s) => ({ initDecks: s.initDecks, setObstructions: s.setObstructions, setMissedTurns: s.setMissedTurns })))
   const hasCheckedSession = useRef(false)
   const previousPlayerNamesRef = useRef<string[]>([])
   const previousPhaseRef = useRef<string | null>(null)
@@ -92,9 +93,11 @@ export default function GameSync() {
       const moveKey = gameState.lastMovePlayer && gameState.lastMovePath
         ? `${gameState.lastMovePlayer}:${gameState.currentTurn}:${gameState.updatedAt}`
         : null
+      const movedByThisClient = gameState.lastMovePlayer === useGameStore.getState().localPlayerName
+        || (!!gameState.lastMovePlayer?.startsWith("Bot ") && !!playerId && gameState.creatorPlayerId === playerId)
       const isNewRemoteMove = moveKey !== null
         && moveKey !== lastProcessedMoveRef.current
-        && gameState.lastMovePlayer !== useGameStore.getState().localPlayerName
+        && !movedByThisClient
 
       if (moveKey !== null && moveKey !== lastProcessedMoveRef.current) {
         lastProcessedMoveRef.current = moveKey
@@ -168,7 +171,7 @@ export default function GameSync() {
         setObstructions(gameState.obstructions)
       }
       for (const p of gameState.players) {
-        if (p.missedTurns > 0) {
+        if (p.missedTurns > 0 && useDeckStore.getState().missedTurns[p.name] !== p.missedTurns) {
           setMissedTurns(p.name, p.missedTurns)
         }
       }

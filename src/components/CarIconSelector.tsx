@@ -5,9 +5,10 @@ import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { cn } from "@/lib/cn"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useShallow } from "zustand/react/shallow"
 
 export default function CarIconSelector({ takenCars = [] }: { takenCars?: string[] }) {
-  const { preferredCar, setPreferredCar, carSize, setCarSize } = useCarStore()
+  const { preferredCar, setPreferredCar, carSize, setCarSize } = useCarStore(useShallow((s) => ({ preferredCar: s.preferredCar, setPreferredCar: s.setPreferredCar, carSize: s.carSize, setCarSize: s.setCarSize })))
   const takenSet = new Set(takenCars)
 
   return (

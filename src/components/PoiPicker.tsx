@@ -15,6 +15,7 @@ import { carImageForStyle } from "@/stores/car-store"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 function resolveIcon<T extends string>(
   options: PoiIconOption<T>[],
@@ -36,9 +37,9 @@ function firstUnpickedCategory(pickedCategories: Set<string>): PoiCategory | nul
 }
 
 export default function PoiPicker() {
-  const { selectedPois, setPlayerZoomRequest, activePickingCategory, setActivePickingCategory, players, pickingPlayerIndex } = useGameStore()
+  const { selectedPois, setPlayerZoomRequest, activePickingCategory, setActivePickingCategory, players, pickingPlayerIndex } = useGameStore(useShallow((s) => ({ selectedPois: s.selectedPois, setPlayerZoomRequest: s.setPlayerZoomRequest, activePickingCategory: s.activePickingCategory, setActivePickingCategory: s.setActivePickingCategory, players: s.players, pickingPlayerIndex: s.pickingPlayerIndex })))
   const player = useCurrentPlayer()
-  const { iconDetailMode, setIconDetailMode } = usePoiSettingsStore()
+  const { iconDetailMode, setIconDetailMode } = usePoiSettingsStore(useShallow((s) => ({ iconDetailMode: s.iconDetailMode, setIconDetailMode: s.setIconDetailMode })))
   const pubIconStyle = usePubStore((s) => s.pubIconStyle)
   const spireIconStyle = useSpireStore((s) => s.spireIconStyle)
   const towerIconStyle = useTowerStore((s) => s.towerIconStyle)

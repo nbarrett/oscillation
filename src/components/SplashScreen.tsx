@@ -1,131 +1,270 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import dynamic from "next/dynamic"
-import { Car, Dices, Map, Play } from "lucide-react"
-
-const SplashBoard = dynamic(() => import("./SplashBoard"), { ssr: false })
+import { useEffect, useRef, useState } from "react"
+import L from "leaflet"
+import "leaflet/dist/leaflet.css"
+import { Gamepad2, Play } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { trpc } from "@/lib/trpc/client"
+import { POI_COLOURS, PUB_ICON_OPTIONS, SPIRE_ICON_OPTIONS, PHONE_ICON_OPTIONS, SCHOOL_ICON_OPTIONS } from "@/stores/poi-icons"
+import packageJson from "../../package.json"
 
 interface SplashScreenProps {
   onStart: () => void
 }
 
-function useLiteSplash() {
-  const [lite, setLite] = useState(true)
+type LatLng = [number, number]
+
+const MAP_CENTRE: LatLng = [54.3045, -2.1500]
+const MAP_ZOOM = 14
+
+const ROUTE: LatLng[] = [
+  [54.3036, -2.2050],
+  [54.3042, -2.1965],
+  [54.3058, -2.1820],
+  [54.3071, -2.1650],
+  [54.3086, -2.1480],
+  [54.3101, -2.1290],
+  [54.3108, -2.1120],
+  [54.3104, -2.1010],
+  [54.3093, -2.0880],
+]
+
+const CARS = [
+  { name: "You", image: "/cars/porsche-yellow.png", offset: 0.62, speed: 0.018 },
+  { name: "Bot Alice", image: "/cars/mini-red.png", offset: 0.34, speed: 0.014 },
+  { name: "Bot Bob", image: "/cars/bugatti-blue.png", offset: 0.08, speed: 0.011 },
+]
+
+const POIS = [
+  { name: "Pub", svg: PUB_ICON_OPTIONS[0]!.svg, colour: POI_COLOURS.pub, position: [54.3063, -2.1905] as LatLng, tokens: 3 },
+  { name: "Church with spire", svg: SPIRE_ICON_OPTIONS[0]!.svg, colour: POI_COLOURS.spire, position: [54.3125, -2.1240] as LatLng, tokens: 2 },
+  { name: "Phone box", svg: PHONE_ICON_OPTIONS[0]!.svg, colour: POI_COLOURS.phone, position: [54.3070, -2.1035] as LatLng, tokens: 1 },
+  { name: "School", svg: SCHOOL_ICON_OPTIONS[0]!.svg, colour: POI_COLOURS.school, position: [54.3010, -2.1560] as LatLng, tokens: 2 },
+]
+
+const ICON_SIZE = 44
+
+function poiIcon(svg: string, colour: string, tokens: number): L.DivIcon {
+  const iconSvg = svg
+    .replace(/currentColor/g, colour)
+    .replace(/<svg /, `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" `)
+  const html = `<div style="position:relative;width:${ICON_SIZE}px;height:${ICON_SIZE}px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3))">${iconSvg}<div style="position:absolute;top:-4px;right:-4px;background:#2563eb;color:white;border-radius:9999px;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 3px;border:2px solid white;">${tokens}</div></div>`
+  return L.divIcon({ html, className: "", iconSize: [ICON_SIZE, ICON_SIZE], iconAnchor: [ICON_SIZE / 2, ICON_SIZE / 2] })
+}
+
+const CAR_WIDTH = 72
+const CAR_HEIGHT = Math.round(CAR_WIDTH * 0.65)
+
+function carIcon(name: string, image: string): L.DivIcon {
+  const html = `<div class="car-3d-container" style="position:relative;width:${CAR_WIDTH}px;height:${CAR_HEIGHT + 20}px"><div class="bg-primary/95 text-primary-foreground rounded-xl shadow-2xl px-3 py-1.5 text-sm font-bold whitespace-nowrap" style="position:absolute;bottom:${CAR_HEIGHT + 14}px;left:50%;transform:translateX(-50%)">${name}</div><div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:${CAR_WIDTH * 0.8}px;height:8px;background:radial-gradient(ellipse, rgba(0,0,0,0.4) 0%, transparent 70%);border-radius:50%;filter:blur(2px)"></div><div style="position:absolute;bottom:8px;left:0;width:${CAR_WIDTH}px;height:${CAR_HEIGHT}px"><img src="${image}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(2px 4px 3px rgba(0,0,0,0.3))"/></div></div>`
+  return L.divIcon({ html, className: "car-3d-icon", iconSize: [CAR_WIDTH, CAR_HEIGHT + 20], iconAnchor: [CAR_WIDTH / 2, CAR_HEIGHT + 10] })
+}
+
+function segmentLengths(points: LatLng[]): number[] {
+  return points.slice(1).map((point, index) => {
+    const previous = points[index]!
+    return Math.hypot(point[0] - previous[0], point[1] - previous[1])
+  })
+}
+
+function pointAlong(points: LatLng[], lengths: number[], fraction: number): LatLng {
+  const total = lengths.reduce((sum, length) => sum + length, 0)
+  let remaining = fraction * total
+  for (let index = 0; index < lengths.length; index++) {
+    const length = lengths[index]!
+    if (remaining <= length) {
+      const start = points[index]!
+      const end = points[index + 1]!
+      const t = length === 0 ? 0 : remaining / length
+      return [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t]
+    }
+    remaining -= length
+  }
+  return points[points.length - 1]!
+}
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false)
 
   useEffect(() => {
     const coarse = window.matchMedia("(pointer: coarse)").matches
-    const small = window.matchMedia("(max-width: 768px)").matches
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-    setLite(coarse || small || Boolean(connection?.saveData))
+    setReduced(coarse || prefersReduced || Boolean(connection?.saveData))
   }, [])
 
-  return lite
+  return reduced
+}
+
+function SplashMap({ apiKey, animate }: { apiKey: string; animate: boolean }) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!containerRef.current) return
+
+    const map = L.map(containerRef.current, {
+      center: MAP_CENTRE,
+      zoom: MAP_ZOOM,
+      zoomControl: false,
+      attributionControl: false,
+      dragging: false,
+      scrollWheelZoom: false,
+      doubleClickZoom: false,
+      boxZoom: false,
+      keyboard: false,
+      touchZoom: false,
+    })
+
+    L.tileLayer(`https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/{z}/{x}/{y}.png?key=${apiKey}`, {
+      maxZoom: 20,
+      keepBuffer: 4,
+    }).addTo(map)
+
+    L.polyline(ROUTE, { color: "#3b2f8f", weight: 9, opacity: 0.35, lineCap: "round", lineJoin: "round" }).addTo(map)
+    L.polyline(ROUTE, { color: "#ffffff", weight: 4, dashArray: "10 8", opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(map)
+
+    POIS.forEach((poi) => {
+      L.marker(poi.position, { icon: poiIcon(poi.svg, poi.colour, poi.tokens), interactive: false }).addTo(map)
+    })
+
+    const lengths = segmentLengths(ROUTE)
+    const carMarkers = CARS.map((car) =>
+      L.marker(pointAlong(ROUTE, lengths, car.offset), {
+        icon: carIcon(car.name, car.image),
+        interactive: false,
+        zIndexOffset: 1000,
+      }).addTo(map),
+    )
+
+    let frame = 0
+    const started = performance.now()
+
+    const tick = (now: number) => {
+      const seconds = (now - started) / 1000
+      CARS.forEach((car, index) => {
+        const raw = (car.offset + seconds * car.speed) % 2
+        const fraction = raw > 1 ? 2 - raw : raw
+        carMarkers[index]!.setLatLng(pointAlong(ROUTE, lengths, fraction))
+      })
+      frame = window.requestAnimationFrame(tick)
+    }
+
+    if (animate) {
+      frame = window.requestAnimationFrame(tick)
+    }
+
+    return () => {
+      window.cancelAnimationFrame(frame)
+      map.remove()
+    }
+  }, [apiKey, animate])
+
+  return <div ref={containerRef} className="absolute inset-0 z-0 bg-[#f4f1e8]" />
+}
+
+function MapKey() {
+  return (
+    <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+      {POIS.map((poi) => (
+        <div key={poi.name} className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span
+            className="h-6 w-6 shrink-0"
+            dangerouslySetInnerHTML={{
+              __html: poi.svg.replace(/currentColor/g, poi.colour).replace(/<svg /, "<svg width=\"24\" height=\"24\" "),
+            }}
+          />
+          {poi.name}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export default function SplashScreen({ onStart }: SplashScreenProps) {
   const [entered, setEntered] = useState(false)
-  const lite = useLiteSplash()
+  const reducedMotion = useReducedMotion()
+  const { data: tokenData } = trpc.token.getRawToken.useQuery()
+  const apiKey = tokenData?.access_token ?? null
 
   useEffect(() => {
-    const id = window.setTimeout(() => setEntered(true), 250)
+    const id = window.setTimeout(() => setEntered(true), 150)
     return () => window.clearTimeout(id)
   }, [])
 
   const fadeInUp = (delay: number): React.CSSProperties => ({
     opacity: entered ? 1 : 0,
-    transform: entered ? "translateY(0)" : "translateY(24px)",
-    transition: `opacity 0.8s ease-out ${delay}s, transform 0.8s ease-out ${delay}s`,
+    transform: entered ? "translateY(0)" : "translateY(16px)",
+    transition: `opacity 0.6s ease-out ${delay}s, transform 0.6s ease-out ${delay}s`,
   })
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-[radial-gradient(circle_at_top,#e9ecff_0%,#dfe5ff_25%,#bcbcf6_55%,#2c225f_100%)] text-slate-900">
-      <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.58),rgba(255,255,255,0.06)_38%,rgba(20,16,53,0.18)_70%,rgba(12,10,30,0.4))]" />
+    <div className="fixed inset-0 z-50 overflow-hidden bg-background text-foreground">
+      {apiKey ? (
+        <SplashMap apiKey={apiKey} animate={!reducedMotion} />
+      ) : (
+        <div className="absolute inset-0 z-0 bg-[url('/map-preview.png')] bg-repeat" />
+      )}
 
-      <div className="relative z-10 grid min-h-dvh grid-cols-1 lg:grid-cols-[1.08fr_0.92fr]">
-        <div className="flex items-center px-6 py-10 sm:px-10 lg:px-14">
-          <div className="max-w-2xl">
-            <div
-              style={fadeInUp(0)}
-              className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/50 bg-white/60 px-4 py-2 text-sm font-medium text-slate-700 shadow-lg backdrop-blur-md"
-            >
-              Played on real OS Maps of Britain
+      <div className="pointer-events-none absolute inset-0 z-10 bg-linear-to-r from-background/85 via-background/30 to-transparent" />
+
+      <div className="relative z-20 flex min-h-dvh flex-col">
+        <header className="border-b bg-background/95 backdrop-blur-sm">
+          <div className="flex h-14 items-center justify-between px-4">
+            <div className="flex items-center gap-3">
+              <a href="https://labs.os.uk" target="_blank" rel="noopener noreferrer" className="shrink-0">
+                <img src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-8 w-auto" />
+              </a>
+              <div className="flex items-center gap-2">
+                <Gamepad2 className="h-6 w-6 text-primary" />
+                <span className="text-xl font-bold tracking-tight text-primary">Oscillation</span>
+              </div>
+              <span className="text-xs text-muted-foreground">v{packageJson.version}</span>
             </div>
+          </div>
+        </header>
 
-            <h1
-              style={fadeInUp(0.08)}
-              className="max-w-xl text-5xl font-black tracking-tight text-slate-900 sm:text-6xl"
-            >
-              Oscillation
-            </h1>
-
-            <p
-              style={fadeInUp(0.16)}
-              className="mt-5 max-w-xl text-lg leading-8 text-slate-700 sm:text-xl"
-            >
-              Roll the dice, race along A and B roads, and visit pubs, churches, phone boxes and schools on authentic Ordnance Survey maps.
-            </p>
-
-            <div style={fadeInUp(0.24)} className="mt-8">
-              <button
-                type="button"
-                onClick={onStart}
-                className="group inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-6 py-4 text-base font-semibold text-white shadow-2xl"
-              >
-                <Play className="h-4 w-4 transition group-hover:translate-x-0.5" />
-                Start game
-              </button>
-            </div>
-
-            <div style={fadeInUp(0.32)} className="mt-10 grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
-              {[
-                {
-                  icon: <Car className="h-4 w-4" />,
-                  title: "Race across Britain",
-                  text: "Move along real A-roads and B-roads on the OS map",
-                },
-                {
-                  icon: <Dices className="h-4 w-4" />,
-                  title: "Strategic play",
-                  text: "Collect tokens from pubs, churches, phones and schools",
-                },
-                {
-                  icon: <Map className="h-4 w-4" />,
-                  title: "Real cartography",
-                  text: "Every game is a different sheet of the British countryside",
-                },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="rounded-3xl border border-white/45 bg-white/55 p-5 shadow-lg backdrop-blur-md"
-                >
-                  <div className="mb-3 inline-flex rounded-xl bg-slate-900 p-2 text-white">
-                    {item.icon}
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-700">{item.text}</p>
+        <main className="flex flex-1 items-center px-4 py-8 sm:px-10">
+          <div style={fadeInUp(0)} className="w-full max-w-md rounded-xl border bg-card text-card-foreground shadow-xl">
+            <div className="flex flex-col gap-5 p-6 sm:p-8">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-20 rounded bg-white p-1 shadow-md">
+                  <img src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-full w-full object-contain" />
                 </div>
-              ))}
+                <div className="flex items-center gap-2">
+                  <Gamepad2 className="h-9 w-9 text-primary" />
+                  <h1 className="text-3xl font-bold tracking-tight text-primary">Oscillation</h1>
+                </div>
+              </div>
+
+              <p className="text-base text-muted-foreground">Every OS map is a game waiting to be played</p>
+
+              <p className="text-sm leading-6">
+                Roll the dice and drive the A and B roads of a real Ordnance Survey map. Pick your posts, race your rivals
+                to them, and collect a token from each before anyone else.
+              </p>
+
+              <div style={fadeInUp(0.1)} className="rounded-lg border bg-muted/40 p-4">
+                <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Map key</div>
+                <MapKey />
+              </div>
+
+              <div style={fadeInUp(0.2)}>
+                <Button size="lg" className="w-full gap-2" onClick={onStart}>
+                  <Play className="h-4 w-4" />
+                  Start game
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
+        </main>
 
-        <div className="relative flex min-h-[280px] items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
-          <div
-            style={fadeInUp(0.16)}
-            className="relative h-[280px] w-full max-w-[820px] overflow-hidden rounded-4xl border border-white/35 bg-white/10 shadow-[0_30px_100px_rgba(17,15,50,0.45)] sm:h-[460px] xl:h-[620px]"
-          >
-            {lite ? (
-              <img
-                src="/splash-screen.jpg"
-                alt="Oscillation board"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <SplashBoard />
-            )}
+        <footer className="border-t bg-background/95 px-4 py-2 text-xs text-muted-foreground backdrop-blur-sm">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <span>© Ordnance Survey Crown copyright and database rights. OS Maps API.</span>
+            <span>In memory of Kerry Barrett.</span>
           </div>
-        </div>
+        </footer>
       </div>
     </div>
   )

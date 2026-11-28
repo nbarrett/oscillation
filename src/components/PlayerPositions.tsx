@@ -3,6 +3,7 @@
 import { useGameStore, useCurrentPlayer } from "@/stores/game-store"
 import { carImageForStyle } from "@/stores/car-store"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 const TOKEN_COLOURS = ["blue", "black", "pink", "yellow", "green"] as const
 
@@ -19,7 +20,7 @@ export default function PlayerPositions() {
     players,
     localPlayerName,
     setPlayerZoomRequest,
-  } = useGameStore()
+  } = useGameStore(useShallow((s) => ({ players: s.players, localPlayerName: s.localPlayerName, setPlayerZoomRequest: s.setPlayerZoomRequest })))
   const currentPlayer = useCurrentPlayer()
 
   function handlePlayerClick(playerName: string) {

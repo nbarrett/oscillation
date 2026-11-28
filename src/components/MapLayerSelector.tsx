@@ -11,11 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useShallow } from "zustand/react/shallow"
 
 const mapLayerOptions = Object.values(MapLayer)
 
 export default function MapLayerSelector() {
-  const { mapLayer, mappingProvider, setMapLayer } = useMapStore()
+  const { mapLayer, mappingProvider, setMapLayer } = useMapStore(useShallow((s) => ({ mapLayer: s.mapLayer, mappingProvider: s.mappingProvider, setMapLayer: s.setMapLayer })))
 
   useEffect(() => {
     if (!mapLayer) {

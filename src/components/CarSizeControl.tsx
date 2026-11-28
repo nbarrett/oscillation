@@ -5,9 +5,10 @@ import { Car } from "lucide-react"
 import { useCarStore, CAR_SIZE_MIN, CAR_SIZE_MAX } from "@/stores/car-store"
 import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
+import { useShallow } from "zustand/react/shallow"
 
 export default function CarSizeControl() {
-  const { carSize, setCarSize } = useCarStore()
+  const { carSize, setCarSize } = useCarStore(useShallow((s) => ({ carSize: s.carSize, setCarSize: s.setCarSize })))
   const [open, setOpen] = useState(false)
 
   return (

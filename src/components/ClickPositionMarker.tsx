@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useShallow } from "zustand/react/shallow"
 
 const clickIcon = new L.DivIcon({
   className: "click-marker",
@@ -60,7 +61,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
 }
 
 export default function ClickPositionMarker() {
-  const { mapClickPosition, players } = useGameStore()
+  const { mapClickPosition, players } = useGameStore(useShallow((s) => ({ mapClickPosition: s.mapClickPosition, players: s.players })))
   const [locationName, setLocationName] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)

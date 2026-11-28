@@ -11,6 +11,7 @@ import {
 import { latLngToGridKey } from "@/lib/road-data";
 import { createGridPolygon } from "@/lib/grid-polygon";
 import { colours } from "@/lib/utils";
+import { useShallow } from "zustand/react/shallow";
 
 export default function ValidMoveHighlights() {
   const map = useMap();
@@ -22,7 +23,7 @@ export default function ValidMoveHighlights() {
     playerStartGridKey,
     setPlayerStartGridKey,
     currentPlayerName,
-  } = useGameStore();
+  } = useGameStore(useShallow((s) => ({ gameTurnState: s.gameTurnState, playerStartGridKey: s.playerStartGridKey, setPlayerStartGridKey: s.setPlayerStartGridKey, currentPlayerName: s.currentPlayerName })));
 
   useEffect(() => {
     if (!map || !currentPlayer || !currentPlayerName) return;

@@ -11,11 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useShallow } from "zustand/react/shallow"
 
 const profileOptions = Object.values(Profile)
 
 export default function ProfileSelector() {
-  const { profile, setProfile } = useRouteStore()
+  const { profile, setProfile } = useRouteStore(useShallow((s) => ({ profile: s.profile, setProfile: s.setProfile })))
 
   useEffect(() => {
     if (!profile) {

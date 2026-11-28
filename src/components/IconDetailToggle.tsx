@@ -3,6 +3,7 @@
 import { usePoiSettingsStore, type IconDetailMode } from "@/stores/poi-settings-store"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 const OPTIONS: { mode: IconDetailMode; label: string }[] = [
   { mode: "detailed", label: "Detailed" },
@@ -10,7 +11,7 @@ const OPTIONS: { mode: IconDetailMode; label: string }[] = [
 ]
 
 export default function IconDetailToggle() {
-  const { iconDetailMode, setIconDetailMode } = usePoiSettingsStore()
+  const { iconDetailMode, setIconDetailMode } = usePoiSettingsStore(useShallow((s) => ({ iconDetailMode: s.iconDetailMode, setIconDetailMode: s.setIconDetailMode })))
 
   return (
     <div className="space-y-2">

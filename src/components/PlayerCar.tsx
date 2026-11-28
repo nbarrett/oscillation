@@ -6,6 +6,7 @@ import { Marker, Popup } from "react-leaflet"
 import { useGameStore, Player } from "@/stores/game-store"
 import { carImageForStyle, useCarStore } from "@/stores/car-store"
 import PlayerMoveRoute from "./PlayerMoveRoute"
+import { useShallow } from "zustand/react/shallow"
 
 function createCarIcon(iconType: string, isActive: boolean, carWidth: number): L.DivIcon {
   const carHeight = Math.round(carWidth * 0.65)
@@ -90,7 +91,7 @@ export default function PlayerCar({ player }: PlayerCarProps) {
   const currentPlayerName = useGameStore((s) => s.currentPlayerName)
   const localPlayerName = useGameStore((s) => s.localPlayerName)
   const gameTurnState = useGameStore((s) => s.gameTurnState)
-  const { carSize } = useCarStore()
+  const { carSize } = useCarStore(useShallow((s) => ({ carSize: s.carSize })))
 
   const [routeAnim, setRouteAnim] = useState<[number, number][] | null>(null)
   const [animatedPosition, setAnimatedPosition] = useState<[number, number] | null>(null)
@@ -141,7 +142,7 @@ export default function PlayerCar({ player }: PlayerCarProps) {
           if (cancelled) return
           setAnimatedPosition(null)
           setRouteAnim(null)
-          useGameStore.getState().playerRouteReceived()
+          useGameStore.getState().playerRouteReceived(player.name)
         }, ANIMATION_MS_PER_SEGMENT)
       }
     }
@@ -151,7 +152,7 @@ export default function PlayerCar({ player }: PlayerCarProps) {
       cancelled = true
       if (timeoutId) clearTimeout(timeoutId)
     }
-  }, [routeAnim])
+  }, [routeAnim, player.name])
 
   useEffect(() => {
     const el = markerRef.current?.getElement() as HTMLElement | null

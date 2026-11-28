@@ -10,11 +10,12 @@ import { carImageForStyle } from "@/stores/car-store"
 import { AREA_SIZE_PRESETS, type AreaSize } from "@/lib/area-size"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { useShallow } from "zustand/react/shallow"
 
 export default function GameLobby() {
-  const { sessionId, playerId, sessionCode, players, areaSize, leaveSession } = useGameStore()
+  const { sessionId, playerId, sessionCode, players, areaSize, leaveSession } = useGameStore(useShallow((s) => ({ sessionId: s.sessionId, playerId: s.playerId, sessionCode: s.sessionCode, players: s.players, areaSize: s.areaSize, leaveSession: s.leaveSession })))
   const isCreator = useGameStore(s => s.isCreator())
-  const { addNotification } = useNotificationStore()
+  const { addNotification } = useNotificationStore(useShallow((s) => ({ addNotification: s.addNotification })))
   const [copied, setCopied] = useState(false)
 
   const utils = trpc.useUtils()

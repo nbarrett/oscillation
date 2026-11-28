@@ -11,6 +11,7 @@ import { usePhoneStore } from "@/stores/phone-store"
 import { useSchoolStore } from "@/stores/school-store"
 import { usePoiSettingsStore } from "@/stores/poi-settings-store"
 import { type PoiIconOption } from "@/stores/poi-types"
+import { useShallow } from "zustand/react/shallow"
 const ICON_SIZE = 52
 const COLLECTED_SIZE = 56
 
@@ -74,7 +75,7 @@ function resolveIcon<T extends string>(
 export default function SelectedPoiMarkers() {
   const map = useMap()
   const layerRef = useRef<L.LayerGroup | null>(null)
-  const { selectedPois, tokenInventory, players, localPlayerName } = useGameStore()
+  const { selectedPois, tokenInventory, players, localPlayerName } = useGameStore(useShallow((s) => ({ selectedPois: s.selectedPois, tokenInventory: s.tokenInventory, players: s.players, localPlayerName: s.localPlayerName })))
 
   const pubIconStyle = usePubStore((s) => s.pubIconStyle)
   const spireIconStyle = useSpireStore((s) => s.spireIconStyle)

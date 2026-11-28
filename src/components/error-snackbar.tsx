@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { X, AlertCircle, Trash2, ChevronDown, Copy, ClipboardCheck } from "lucide-react"
 import { useErrorStore, type ErrorItem } from "@/stores/error-store"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 const AUTO_DISMISS_MS = 5000
 const MAX_HISTORY = 50
@@ -54,7 +55,7 @@ function ErrorHistoryRow({ error, onRemove }: { error: ErrorItem; onRemove: (id:
 }
 
 export function ErrorSnackbar() {
-  const { errors, dismissError, removeError, clearAll, panelOpen, togglePanel } = useErrorStore()
+  const { errors, dismissError, removeError, clearAll, panelOpen, togglePanel } = useErrorStore(useShallow((s) => ({ errors: s.errors, dismissError: s.dismissError, removeError: s.removeError, clearAll: s.clearAll, panelOpen: s.panelOpen, togglePanel: s.togglePanel })))
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const latestUndismissed = errors.filter((e) => !e.dismissed).at(-1) ?? null

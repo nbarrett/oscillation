@@ -103,7 +103,7 @@ const STORAGE_MAX_AGE = 24 * 60 * 60 * 1000;
 
 let roadDataCache: RoadDataCache | null = null;
 const roadDataListeners: Array<() => void> = [];
-let gridRoadIndex: Map<string, Array<{roadIdx: number, coordIdx: number}>> | null = null;
+let roadGraph: RoadGraph | null = null;
 let roadDataStatusCallback: ((status: "loading" | "loaded" | "error") => void) | null = null;
 
 export function setRoadDataStatusCallback(cb: (status: "loading" | "loaded" | "error") => void): void {
@@ -160,12 +160,23 @@ function deserializeAdjacency(obj: Record<string, string[]> | undefined): Map<st
   return result;
 }
 
+function compactSegments(segments: RoadSegment[]): RoadSegment[] {
+  return segments.map(segment => ({
+    ...segment,
+    coordinates: segment.coordinates.map(([lat, lng]) => [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5] as [number, number]),
+  }));
+}
+
+function isQuotaExceeded(e: unknown): boolean {
+  return e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+}
+
 function saveToStorage(cache: RoadDataCache): void {
   try {
     const serializable = {
       bounds: cache.bounds,
-      roads: cache.roads,
-      motorways: cache.motorways,
+      roads: compactSegments(cache.roads),
+      motorways: compactSegments(cache.motorways),
       gridSquaresWithRoads: Array.from(cache.gridSquaresWithRoads),
       gridSquaresWithABRoads: Array.from(cache.gridSquaresWithABRoads),
       gridSquaresWithARoads: Array.from(cache.gridSquaresWithARoads),
@@ -177,6 +188,11 @@ function saveToStorage(cache: RoadDataCache): void {
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
   } catch (e) {
+    if (isQuotaExceeded(e)) {
+      localStorage.removeItem(STORAGE_KEY);
+      log.warn("Road data too large to cache in local storage; it will be fetched again next visit");
+      return;
+    }
     log.error("Failed to save road data to storage:", e);
   }
 }
@@ -226,28 +242,54 @@ function loadFromStorage(): RoadDataCache | null {
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
 ];
+
+const OVERPASS_ATTEMPT_TIMEOUT_MS = 20000;
+const SERVER_ROADS_TIMEOUT_MS = 45000;
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 async function queryOverpassWithRetry(
   options: RequestInit,
+  signal: AbortSignal,
   maxRetries: number = 3
 ): Promise<Response> {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (signal.aborted) throw signal.reason;
     const url = OVERPASS_ENDPOINTS[attempt % OVERPASS_ENDPOINTS.length]!;
     try {
-      const response = await fetch(url, options);
-      if ((response.status === 429 || response.status === 504) && attempt < maxRetries) {
+      const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(OVERPASS_ATTEMPT_TIMEOUT_MS)]);
+      const response = await fetch(url, { ...options, signal: attemptSignal });
+      if ([429, 502, 503, 504].includes(response.status) && attempt < maxRetries) {
         const delay = Math.pow(2, attempt + 1) * 1000;
-        log.info(`Overpass API rate limited, retrying in ${delay / 1000}s (attempt ${attempt + 1}/${maxRetries})`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        log.info(`Overpass API returned ${response.status}, retrying in ${delay / 1000}s (attempt ${attempt + 1}/${maxRetries})`);
+        await sleep(delay, signal);
         continue;
       }
       return response;
     } catch (err) {
+      if (signal.aborted) throw signal.reason;
       if (attempt < maxRetries) {
         const delay = Math.pow(2, attempt + 1) * 1000;
-        log.info(`Overpass API fetch failed, retrying in ${delay / 1000}s`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        log.info(`Overpass API fetch failed (${err instanceof Error ? err.name : "unknown"}), retrying in ${delay / 1000}s`);
+        await sleep(delay, signal);
         continue;
       }
       throw err;
@@ -263,11 +305,53 @@ interface RoadQueryResult {
   railwayStations: RailwayStation[];
 }
 
+async function queryServerForRoads(
+  south: number,
+  west: number,
+  north: number,
+  east: number,
+  signal: AbortSignal
+): Promise<RoadQueryResult> {
+  const params = new URLSearchParams({
+    south: south.toFixed(5),
+    west: west.toFixed(5),
+    north: north.toFixed(5),
+    east: east.toFixed(5),
+  });
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(SERVER_ROADS_TIMEOUT_MS)]);
+  const response = await fetch(`/api/roads?${params.toString()}`, { signal: requestSignal });
+  if (!response.ok) {
+    throw new Error(`Road data server returned ${response.status}`);
+  }
+  const data = await withAbort(response.json() as Promise<RoadQueryResult>, signal);
+  if (!Array.isArray(data.roads) || data.roads.length === 0) {
+    throw new Error("Road data server returned no roads");
+  }
+  return data;
+}
+
+async function queryRoads(
+  south: number,
+  west: number,
+  north: number,
+  east: number,
+  signal: AbortSignal
+): Promise<RoadQueryResult> {
+  try {
+    return await queryServerForRoads(south, west, north, east, signal);
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    log.warn("Road data server failed, falling back to Overpass:", error);
+    return queryOverpassForRoads(south, west, north, east, signal);
+  }
+}
+
 async function queryOverpassForRoads(
   south: number,
   west: number,
   north: number,
-  east: number
+  east: number,
+  signal: AbortSignal
 ): Promise<RoadQueryResult> {
   const query = `
     [out:json][timeout:30];
@@ -297,13 +381,13 @@ async function queryOverpassForRoads(
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
-  });
+  }, signal, 1);
 
   if (!response.ok) {
     throw new Error(`Overpass API error: ${response.status}`);
   }
 
-  const text = await response.text();
+  const text = await withAbort(response.text(), signal);
   if (text.trimStart().startsWith("<")) {
     throw new Error("Overpass API returned XML instead of JSON");
   }
@@ -381,340 +465,287 @@ export function gridKeyToLatLng(gridKey: string): [number, number] {
   return [lat, lng];
 }
 
-export function nearestRoadPosition(lat: number, lng: number): [number, number] | null {
+interface RoadGraph {
+  coords: [number, number][];
+  grids: string[];
+  edges: Array<Array<[number, number]>>;
+  gridNodes: Map<string, number[]>;
+}
+
+const NODE_PRECISION = 5;
+const ENDPOINT_SNAP_METRES = 25;
+const SNAP_CELL_DEGREES = 0.0005;
+const MAX_EDGE_METRES = 150;
+const HOP_PENALTY = 8;
+const HOP_COST_METRES = 600;
+
+function metresBetween(a: [number, number], b: [number, number]): number {
+  const dLat = (b[0] - a[0]) * 111320;
+  const dLng = (b[1] - a[1]) * 111320 * Math.cos(((a[0] + b[0]) / 2) * Math.PI / 180);
+  return Math.sqrt(dLat * dLat + dLng * dLng);
+}
+
+function addEdge(graph: RoadGraph, a: number, b: number) {
+  if (a === b) return;
+  if (graph.edges[a].some(([to]) => to === b)) return;
+  const weight = metresBetween(graph.coords[a], graph.coords[b]);
+  graph.edges[a].push([b, weight]);
+  graph.edges[b].push([a, weight]);
+}
+
+function snapCellKey(lat: number, lng: number): string {
+  return `${Math.floor(lat / SNAP_CELL_DEGREES)}:${Math.floor(lng / SNAP_CELL_DEGREES)}`;
+}
+
+function buildRoadGraph(roads: RoadSegment[]): RoadGraph {
+  const graph: RoadGraph = { coords: [], grids: [], edges: [], gridNodes: new Map() };
+  const nodeIds = new Map<string, number>();
+  const nodeRoads: Array<Set<number>> = [];
+  const endpoints: Array<{ node: number; road: number }> = [];
+
+  const nodeFor = (coord: [number, number], roadIdx: number): number => {
+    const key = `${coord[0].toFixed(NODE_PRECISION)},${coord[1].toFixed(NODE_PRECISION)}`;
+    let id = nodeIds.get(key);
+    if (id === undefined) {
+      id = graph.coords.length;
+      nodeIds.set(key, id);
+      graph.coords.push(coord);
+      const grid = latLngToGridKey(coord[0], coord[1]);
+      graph.grids.push(grid);
+      graph.edges.push([]);
+      nodeRoads.push(new Set());
+      const list = graph.gridNodes.get(grid);
+      if (list) list.push(id);
+      else graph.gridNodes.set(grid, [id]);
+    }
+    nodeRoads[id].add(roadIdx);
+    return id;
+  };
+
+  roads.forEach((road, roadIdx) => {
+    if (road.type !== "A" && road.type !== "B") return;
+    let previous: number | null = null;
+    road.coordinates.forEach((coord, index) => {
+      const id = nodeFor(coord, roadIdx);
+      if (previous !== null) {
+        const from = graph.coords[previous];
+        const pieces = Math.ceil(metresBetween(from, coord) / MAX_EDGE_METRES);
+        let last = previous;
+        for (let step = 1; step < pieces; step++) {
+          const t = step / pieces;
+          const mid = nodeFor([from[0] + (coord[0] - from[0]) * t, from[1] + (coord[1] - from[1]) * t], roadIdx);
+          addEdge(graph, last, mid);
+          last = mid;
+        }
+        addEdge(graph, last, id);
+      }
+      previous = id;
+      if (index === 0 || index === road.coordinates.length - 1) {
+        endpoints.push({ node: id, road: roadIdx });
+      }
+    });
+  });
+
+  const cells = new Map<string, number[]>();
+  graph.coords.forEach(([lat, lng], id) => {
+    const key = snapCellKey(lat, lng);
+    const list = cells.get(key);
+    if (list) list.push(id);
+    else cells.set(key, [id]);
+  });
+
+  for (const { node, road } of endpoints) {
+    if (graph.edges[node].length > 1 || nodeRoads[node].size > 1) continue;
+    const [lat, lng] = graph.coords[node];
+    const cellLat = Math.floor(lat / SNAP_CELL_DEGREES);
+    const cellLng = Math.floor(lng / SNAP_CELL_DEGREES);
+    let best = -1;
+    let bestDist = ENDPOINT_SNAP_METRES;
+    for (let dLat = -1; dLat <= 1; dLat++) {
+      for (let dLng = -1; dLng <= 1; dLng++) {
+        for (const other of cells.get(`${cellLat + dLat}:${cellLng + dLng}`) ?? []) {
+          if (other === node || nodeRoads[other].has(road)) continue;
+          const dist = metresBetween(graph.coords[node], graph.coords[other]);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = other;
+          }
+        }
+      }
+    }
+    if (best >= 0) addEdge(graph, node, best);
+  }
+
+  return graph;
+}
+
+function ensureRoadGraph(): RoadGraph | null {
   if (!roadDataCache) return null;
+  if (!roadGraph) roadGraph = buildRoadGraph(roadDataCache.roads);
+  return roadGraph;
+}
 
-  const homeKey = latLngToGridKey(lat, lng);
+function nearestNodeInGrids(graph: RoadGraph, point: [number, number], grids: Iterable<string>): number {
+  let best = -1;
   let bestDist = Infinity;
-  let bestCoord: [number, number] | null = null;
-
-  for (const road of roadDataCache.roads) {
-    for (const [rLat, rLng] of road.coordinates) {
-      if (latLngToGridKey(rLat, rLng) !== homeKey) continue;
-      const dLat = rLat - lat;
-      const dLng = rLng - lng;
-      const dist = dLat * dLat + dLng * dLng;
+  for (const grid of grids) {
+    for (const id of graph.gridNodes.get(grid) ?? []) {
+      const dist = metresBetween(point, graph.coords[id]);
       if (dist < bestDist) {
         bestDist = dist;
-        bestCoord = [rLat, rLng];
+        best = id;
+      }
+    }
+  }
+  return best;
+}
+
+function routeWithinGrids(
+  graph: RoadGraph,
+  startNode: number,
+  targetGrid: string,
+  allowed: Set<string>,
+  allowHops: boolean
+): number[] | null {
+  const targetCentre = gridKeyToLatLng(targetGrid);
+  const target = graph.gridNodes.get(targetGrid)?.length
+    ? graph.gridNodes.get(targetGrid)!
+    : hopGrids(targetGrid).flatMap(grid => graph.gridNodes.get(grid) ?? []);
+  if (target.length === 0) return null;
+  const targetCost = new Map<number, number>();
+  for (const id of target) {
+    targetCost.set(id, metresBetween(graph.coords[id], targetCentre));
+  }
+
+  const dist = new Map<number, number>([[startNode, 0]]);
+  const prev = new Map<number, number>();
+  const heap: Array<[number, number]> = [[0, startNode]];
+  const push = (item: [number, number]) => {
+    heap.push(item);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent][0] <= heap[i][0]) break;
+      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      i = parent;
+    }
+  };
+  const pop = (): [number, number] => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const left = i * 2 + 1;
+        const right = left + 1;
+        let smallest = i;
+        if (left < heap.length && heap[left][0] < heap[smallest][0]) smallest = left;
+        if (right < heap.length && heap[right][0] < heap[smallest][0]) smallest = right;
+        if (smallest === i) break;
+        [heap[smallest], heap[i]] = [heap[i], heap[smallest]];
+        i = smallest;
+      }
+    }
+    return top;
+  };
+
+  let bestTarget = -1;
+  let bestScore = Infinity;
+  while (heap.length > 0) {
+    const [d, node] = pop();
+    if (d > (dist.get(node) ?? Infinity)) continue;
+    if (d >= bestScore) break;
+    const centreCost = targetCost.get(node);
+    if (centreCost !== undefined && d + centreCost * 2 < bestScore) {
+      bestScore = d + centreCost * 2;
+      bestTarget = node;
+    }
+    const relax = (next: number, weight: number) => {
+      const nd = d + weight;
+      if (nd < (dist.get(next) ?? Infinity)) {
+        dist.set(next, nd);
+        prev.set(next, node);
+        push([nd, next]);
+      }
+    };
+    for (const [next, weight] of graph.edges[node]) {
+      if (allowed.has(graph.grids[next])) relax(next, weight);
+    }
+    if (allowHops) {
+      for (const grid of hopGrids(graph.grids[node])) {
+        if (!allowed.has(grid)) continue;
+        for (const next of graph.gridNodes.get(grid) ?? []) {
+          if (next !== node) relax(next, metresBetween(graph.coords[node], graph.coords[next]) * HOP_PENALTY + HOP_COST_METRES);
+        }
       }
     }
   }
 
-  return bestCoord;
+  if (bestTarget < 0) return null;
+  const route = [bestTarget];
+  let current = bestTarget;
+  while (current !== startNode) {
+    current = prev.get(current)!;
+    route.push(current);
+  }
+  return route.reverse();
 }
 
-function ensureGridRoadIndex(): Map<string, Array<{roadIdx: number, coordIdx: number}>> {
-  if (gridRoadIndex) return gridRoadIndex;
-  gridRoadIndex = new Map();
-  if (!roadDataCache) return gridRoadIndex;
-
-  for (let r = 0; r < roadDataCache.roads.length; r++) {
-    const road = roadDataCache.roads[r];
-    for (let c = 0; c < road.coordinates.length; c++) {
-      const [lat, lng] = road.coordinates[c];
-      const key = latLngToGridKey(lat, lng);
-      if (!gridRoadIndex.has(key)) gridRoadIndex.set(key, []);
-      gridRoadIndex.get(key)!.push({ roadIdx: r, coordIdx: c });
-    }
-  }
-
-  return gridRoadIndex;
+function hopGrids(grid: string): string[] {
+  const [e, n] = grid.split("-").map(Number);
+  return [grid, `${e + 1000}-${n}`, `${e - 1000}-${n}`, `${e}-${n + 1000}`, `${e}-${n - 1000}`];
 }
 
-export function roadPathBetweenGrids(
-  gridKeyA: string,
-  gridKeyB: string
-): [number, number][] {
-  if (!roadDataCache) return [];
-
-  const index = ensureGridRoadIndex();
-  const entriesA = index.get(gridKeyA);
-  const entriesB = index.get(gridKeyB);
-  if (!entriesA || !entriesB) return [];
-
-  const roadsInA = new Map<number, number[]>();
-  for (const { roadIdx, coordIdx } of entriesA) {
-    if (!roadsInA.has(roadIdx)) roadsInA.set(roadIdx, []);
-    roadsInA.get(roadIdx)!.push(coordIdx);
-  }
-
-  let bestRoad: RoadSegment | null = null;
-  let bestIdxA = 0;
-  let bestIdxB = 0;
-  let bestSpan = Infinity;
-
-  for (const { roadIdx, coordIdx: idxB } of entriesB) {
-    const aIndices = roadsInA.get(roadIdx);
-    if (!aIndices) continue;
-
-    for (const idxA of aIndices) {
-      const span = Math.abs(idxA - idxB);
-      if (span < bestSpan) {
-        bestSpan = span;
-        bestRoad = roadDataCache.roads[roadIdx];
-        bestIdxA = idxA;
-        bestIdxB = idxB;
+function withNeighbourRing(grids: string[]): Set<string> {
+  const result = new Set<string>();
+  for (const grid of grids) {
+    const [e, n] = grid.split("-").map(Number);
+    for (let de = -1000; de <= 1000; de += 1000) {
+      for (let dn = -1000; dn <= 1000; dn += 1000) {
+        result.add(`${e + de}-${n + dn}`);
       }
     }
   }
-
-  if (!bestRoad) return [];
-
-  const from = Math.min(bestIdxA, bestIdxB);
-  const to = Math.max(bestIdxA, bestIdxB);
-  const segment = bestRoad.coordinates.slice(from, to + 1);
-
-  if (bestIdxA > bestIdxB) {
-    segment.reverse();
-  }
-
-  return segment;
+  return result;
 }
 
-function crossGridRoadPath(
-  startLat: number,
-  startLng: number,
-  gridA: string,
-  endLat: number,
-  endLng: number,
-  gridB: string
-): [number, number][] {
-  if (!roadDataCache) return [];
-
-  const index = ensureGridRoadIndex();
-  const entriesA = index.get(gridA);
-  const entriesB = index.get(gridB);
-  if (!entriesA?.length || !entriesB?.length) return [];
-
-  let bestDistA = Infinity;
-  let bestRoadIdxA = -1;
-  for (const { roadIdx, coordIdx } of entriesA) {
-    const [rLat, rLng] = roadDataCache.roads[roadIdx].coordinates[coordIdx];
-    const d = (rLat - startLat) ** 2 + (rLng - startLng) ** 2;
-    if (d < bestDistA) {
-      bestDistA = d;
-      bestRoadIdxA = roadIdx;
-    }
-  }
-
-  let bestDistB = Infinity;
-  let bestRoadIdxB = -1;
-  for (const { roadIdx, coordIdx } of entriesB) {
-    const [rLat, rLng] = roadDataCache.roads[roadIdx].coordinates[coordIdx];
-    const d = (rLat - endLat) ** 2 + (rLng - endLng) ** 2;
-    if (d < bestDistB) {
-      bestDistB = d;
-      bestRoadIdxB = roadIdx;
-    }
-  }
-
-  if (bestRoadIdxA < 0 || bestRoadIdxB < 0) return [];
-
-  const coordsA: [number, number][] = entriesA
-    .filter(e => e.roadIdx === bestRoadIdxA)
-    .sort((a, b) => a.coordIdx - b.coordIdx)
-    .map(e => roadDataCache!.roads[bestRoadIdxA].coordinates[e.coordIdx]);
-
-  const coordsB: [number, number][] = entriesB
-    .filter(e => e.roadIdx === bestRoadIdxB)
-    .sort((a, b) => a.coordIdx - b.coordIdx)
-    .map(e => roadDataCache!.roads[bestRoadIdxB].coordinates[e.coordIdx]);
-
-  if (coordsA.length === 0 || coordsB.length === 0) return [];
-
-  if (coordsA.length > 1) {
-    const dFirst = (coordsA[0][0] - startLat) ** 2 + (coordsA[0][1] - startLng) ** 2;
-    const dLast = (coordsA[coordsA.length - 1][0] - startLat) ** 2 + (coordsA[coordsA.length - 1][1] - startLng) ** 2;
-    if (dLast < dFirst) coordsA.reverse();
-  }
-
-  if (coordsB.length > 1) {
-    const dFirst = (coordsB[0][0] - endLat) ** 2 + (coordsB[0][1] - endLng) ** 2;
-    const dLast = (coordsB[coordsB.length - 1][0] - endLat) ** 2 + (coordsB[coordsB.length - 1][1] - endLng) ** 2;
-    if (dFirst < dLast) coordsB.reverse();
-  }
-
-  return [...coordsA, ...coordsB];
+export function nearestRoadPosition(lat: number, lng: number): [number, number] | null {
+  const graph = ensureRoadGraph();
+  if (!graph) return null;
+  const node = nearestNodeInGrids(graph, [lat, lng], [latLngToGridKey(lat, lng)]);
+  return node >= 0 ? graph.coords[node] : null;
 }
 
 export function roadPathThroughGrids(
   startPos: [number, number],
   gridKeys: string[]
 ): [number, number][] {
-  if (!roadDataCache || gridKeys.length === 0) return [];
-
+  if (gridKeys.length === 0) return [];
+  const finalGrid = gridKeys[gridKeys.length - 1];
+  const finalCentre = gridKeyToLatLng(finalGrid);
+  const graph = ensureRoadGraph();
   const startGrid = latLngToGridKey(startPos[0], startPos[1]);
   const allGrids = [startGrid, ...gridKeys].filter((g, i, arr) => i === 0 || g !== arr[i - 1]);
 
-  if (allGrids.length < 2) {
-    const dest = gridKeyToLatLng(gridKeys[gridKeys.length - 1]);
-    return [startPos, ...roadPathBetween(startPos[0], startPos[1], dest[0], dest[1])];
-  }
-
-  const pairsNeeded = new Set<string>();
-  for (let i = 0; i < allGrids.length - 1; i++) {
-    pairsNeeded.add(`${allGrids[i]}|${allGrids[i + 1]}`);
-  }
-
-  interface Crossing {
-    exitPos: [number, number];
-    entryPos: [number, number];
-  }
-  const found = new Map<string, Crossing>();
-
-  for (const road of roadDataCache.roads) {
-    if (found.size === pairsNeeded.size) break;
-
-    for (let c = 0; c < road.coordinates.length - 1; c++) {
-      const [lat1, lng1] = road.coordinates[c];
-      const [lat2, lng2] = road.coordinates[c + 1];
-      const key1 = latLngToGridKey(lat1, lng1);
-      const key2 = latLngToGridKey(lat2, lng2);
-
-      if (key1 !== key2) {
-        const fwd = `${key1}|${key2}`;
-        if (pairsNeeded.has(fwd) && !found.has(fwd)) {
-          found.set(fwd, { exitPos: road.coordinates[c], entryPos: road.coordinates[c + 1] });
-        }
-        const rev = `${key2}|${key1}`;
-        if (pairsNeeded.has(rev) && !found.has(rev)) {
-          found.set(rev, { exitPos: road.coordinates[c + 1], entryPos: road.coordinates[c] });
-        }
-      }
-
-      const dLat = lat2 - lat1;
-      const dLng = lng2 - lng1;
-      const steps = Math.ceil(Math.sqrt(dLat * dLat + dLng * dLng) * 1000);
-      if (steps <= 1) continue;
-
-      let prevKey = key1;
-      let prevT = 0;
-      for (let j = 1; j <= steps; j++) {
-        const t = j / steps;
-        const curKey = j < steps
-          ? latLngToGridKey(lat1 + t * dLat, lng1 + t * dLng)
-          : key2;
-
-        if (curKey !== prevKey) {
-          const exitT = (prevT + t) * 0.5;
-          const exitPos: [number, number] = [lat1 + exitT * dLat, lng1 + exitT * dLng];
-          const fwd = `${prevKey}|${curKey}`;
-          if (pairsNeeded.has(fwd) && !found.has(fwd)) {
-            found.set(fwd, { exitPos, entryPos: exitPos });
-          }
-          const rev = `${curKey}|${prevKey}`;
-          if (pairsNeeded.has(rev) && !found.has(rev)) {
-            found.set(rev, { exitPos, entryPos: exitPos });
-          }
-          prevKey = curKey;
-        }
-        prevT = t;
+  if (graph) {
+    const startNode = nearestNodeInGrids(graph, startPos, [startGrid, gridKeys[0]]);
+    if (startNode >= 0) {
+      const allowed = new Set(allGrids);
+      const route = routeWithinGrids(graph, startNode, finalGrid, allowed, false)
+        ?? routeWithinGrids(graph, startNode, finalGrid, withNeighbourRing(allGrids), false)
+        ?? routeWithinGrids(graph, startNode, finalGrid, allowed, true);
+      if (route) {
+        const points = route.map(id => graph.coords[id]);
+        const first = points[0];
+        if (first[0] !== startPos[0] || first[1] !== startPos[1]) points.unshift(startPos);
+        if (graph.grids[route[route.length - 1]] !== finalGrid) points.push(finalCentre);
+        return points.length >= 2 ? points : [startPos, finalCentre];
       }
     }
   }
 
-  const result: [number, number][] = [startPos];
-
-  for (let i = 0; i < allGrids.length - 1; i++) {
-    const crossing = found.get(`${allGrids[i]}|${allGrids[i + 1]}`);
-    if (!crossing) {
-      const fallback = roadPathBetweenGrids(allGrids[i], allGrids[i + 1]);
-      if (fallback.length >= 2) {
-        for (const pt of fallback.slice(1)) result.push(pt);
-      } else {
-        result.push(gridKeyToLatLng(allGrids[i + 1]));
-      }
-      continue;
-    }
-
-    const lastPoint = result[result.length - 1];
-    const withinGrid = roadPathBetween(lastPoint[0], lastPoint[1], crossing.exitPos[0], crossing.exitPos[1]);
-    for (let j = 1; j < withinGrid.length; j++) {
-      result.push(withinGrid[j]);
-    }
-
-    if (crossing.exitPos[0] !== crossing.entryPos[0] || crossing.exitPos[1] !== crossing.entryPos[1]) {
-      result.push(crossing.entryPos);
-    }
-  }
-
-  const lastPoint = result[result.length - 1];
-  const finalDest = gridKeyToLatLng(gridKeys[gridKeys.length - 1]);
-  const lastSeg = roadPathBetween(lastPoint[0], lastPoint[1], finalDest[0], finalDest[1]);
-  for (let j = 1; j < lastSeg.length; j++) {
-    result.push(lastSeg[j]);
-  }
-
-  return result.length >= 2 ? result : [startPos, finalDest];
-}
-
-export function roadPathBetween(
-  startLat: number,
-  startLng: number,
-  endLat: number,
-  endLng: number
-): [number, number][] {
-  if (!roadDataCache) return [[startLat, startLng], [endLat, endLng]];
-
-  const gridA = latLngToGridKey(startLat, startLng);
-  const gridB = latLngToGridKey(endLat, endLng);
-
-  if (gridA !== gridB) {
-    const gridSegment = roadPathBetweenGrids(gridA, gridB);
-    if (gridSegment.length >= 2) return gridSegment;
-
-    const crossPath = crossGridRoadPath(startLat, startLng, gridA, endLat, endLng, gridB);
-    if (crossPath.length >= 2) return crossPath;
-
-    return [[startLat, startLng], [endLat, endLng]];
-  }
-
-  let bestRoad: RoadSegment | null = null;
-  let bestStartIdx = 0;
-  let bestEndIdx = 0;
-  let bestScore = Infinity;
-
-  for (const road of roadDataCache.roads) {
-    let closestStartIdx = 0;
-    let closestStartDist = Infinity;
-    let closestEndIdx = 0;
-    let closestEndDist = Infinity;
-
-    for (let i = 0; i < road.coordinates.length; i++) {
-      const [rLat, rLng] = road.coordinates[i];
-      const dStart = (rLat - startLat) ** 2 + (rLng - startLng) ** 2;
-      const dEnd = (rLat - endLat) ** 2 + (rLng - endLng) ** 2;
-      if (dStart < closestStartDist) {
-        closestStartDist = dStart;
-        closestStartIdx = i;
-      }
-      if (dEnd < closestEndDist) {
-        closestEndDist = dEnd;
-        closestEndIdx = i;
-      }
-    }
-
-    const score = closestStartDist + closestEndDist;
-    if (score < bestScore) {
-      bestScore = score;
-      bestRoad = road;
-      bestStartIdx = closestStartIdx;
-      bestEndIdx = closestEndIdx;
-    }
-  }
-
-  if (!bestRoad) return [[startLat, startLng], [endLat, endLng]];
-
-  const from = Math.min(bestStartIdx, bestEndIdx);
-  const to = Math.max(bestStartIdx, bestEndIdx);
-  const segment = bestRoad.coordinates.slice(from, to + 1);
-
-  if (bestStartIdx > bestEndIdx) {
-    segment.reverse();
-  }
-
-  return segment.length > 0 ? segment : [[startLat, startLng], [endLat, endLng]];
+  return [startPos, ...allGrids.slice(1).map(gridKeyToLatLng)];
 }
 
 export function latLngToGridKey(lat: number, lng: number): string {
@@ -824,10 +855,61 @@ function calculateGridAdjacency(roads: RoadSegment[]): Map<string, Set<string>> 
   return adj;
 }
 
-export async function loadRoadData(
+let activeRoadDataLoad: { controller: AbortController; promise: Promise<void> } | null = null;
+
+function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+export function isRoadDataLoading(): boolean {
+  return activeRoadDataLoad !== null;
+}
+
+export function cancelRoadDataLoad(): void {
+  if (!activeRoadDataLoad) return;
+  const { controller } = activeRoadDataLoad;
+  activeRoadDataLoad = null;
+  controller.abort(new Error("Road data load cancelled"));
+  roadDataStatusCallback?.("error");
+}
+
+export function loadRoadData(
   centerLat: number,
   centerLng: number,
   radiusKm: number = 5
+): Promise<void> {
+  if (activeRoadDataLoad) {
+    return activeRoadDataLoad.promise;
+  }
+  const controller = new AbortController();
+  const promise = performRoadDataLoad(centerLat, centerLng, radiusKm, controller.signal).finally(() => {
+    if (activeRoadDataLoad?.controller === controller) {
+      activeRoadDataLoad = null;
+    }
+  });
+  activeRoadDataLoad = { controller, promise };
+  return promise;
+}
+
+async function performRoadDataLoad(
+  centerLat: number,
+  centerLng: number,
+  radiusKm: number,
+  signal: AbortSignal
 ): Promise<void> {
   const latDelta = radiusKm / 111;
   const lngDelta = radiusKm / (111 * Math.cos((centerLat * Math.PI) / 180));
@@ -850,7 +932,7 @@ export async function loadRoadData(
       Date.now() - roadDataCache.timestamp < STORAGE_MAX_AGE
     ) {
       neighborArrayCache.clear();
-      gridRoadIndex = null;
+      roadGraph = null;
       roadDataStatusCallback?.("loaded");
       notifyRoadDataListeners();
       return;
@@ -861,7 +943,7 @@ export async function loadRoadData(
   roadDataStatusCallback?.("loading");
 
   try {
-    const result = await queryOverpassForRoads(south, west, north, east);
+    const result = await queryRoads(south, west, north, east, signal);
     const { roads, motorways, motorwayJunctions, railwayStations } = result;
     const gridSquaresWithRoads = calculateGridSquaresWithRoads(roads);
     const abRoads = roads.filter((r) => r.type === "A" || r.type === "B");
@@ -878,13 +960,13 @@ export async function loadRoadData(
       Date.now() - roadDataCache.timestamp < STORAGE_MAX_AGE
     ) {
       neighborArrayCache.clear();
-      gridRoadIndex = null;
+      roadGraph = null;
       roadDataStatusCallback?.("loaded");
       notifyRoadDataListeners();
       return;
     }
 
-    gridRoadIndex = null;
+    roadGraph = null;
     neighborArrayCache.clear();
     roadDataCache = {
       bounds: { south, west, north, east },
@@ -908,6 +990,10 @@ export async function loadRoadData(
     );
     roadDataStatusCallback?.("loaded");
   } catch (error) {
+    if (signal.aborted) {
+      log.info("Road data load cancelled");
+      return;
+    }
     log.error("Failed to load road data:", error);
     roadDataStatusCallback?.("error");
   }

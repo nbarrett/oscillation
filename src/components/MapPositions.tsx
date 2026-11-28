@@ -2,9 +2,10 @@
 
 import { useGameStore } from "@/stores/game-store"
 import { formatLatLong } from "@/lib/utils"
+import { useShallow } from "zustand/react/shallow"
 
 export default function MapPositions() {
-  const { mapZoom, mapClickPosition, mapCentre } = useGameStore()
+  const { mapZoom, mapClickPosition, mapCentre } = useGameStore(useShallow((s) => ({ mapZoom: s.mapZoom, mapClickPosition: s.mapClickPosition, mapCentre: s.mapCentre })))
 
   return (
     <div className="absolute top-2 right-2 z-1000 bg-background/95 backdrop-blur-xs rounded-md px-2 py-1 shadow-md border text-xs font-mono">

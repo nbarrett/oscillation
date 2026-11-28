@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { ChevronDown, ChevronLeft, ChevronRight, Minus, X } from "lucide-react"
 import { useGameStore, GameTurnState } from "@/stores/game-store"
 import { useDeckStore } from "@/stores/deck-store"
+import { cancelRoadDataLoad } from "@/lib/road-data"
 import { cn } from "@/lib/cn"
 
 const OBSTRUCTION_COLOURS = [
@@ -197,15 +198,16 @@ export default function MovementOverlay() {
                           ? `Moves: ${movementPath.length}/${diceResult} — tap to extend`
                           : `Move ${diceResult} squares — tap a road square`}
                   </div>
-                  {roadDataStatus === "error" ? (
+                  {roadDataStatus === "error" || roadDataStatus === "loading" ? (
                     <button
                       onClick={() => {
+                        cancelRoadDataLoad()
                         useGameStore.getState().setRoadDataStatus("idle")
                         useGameStore.getState().triggerPreviewRecompute()
                       }}
                       className="px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-sm font-bold hover:bg-red-200 transition-colors"
                     >
-                      Retry
+                      {roadDataStatus === "loading" ? "Restart" : "Retry"}
                     </button>
                   ) : (
                     <button

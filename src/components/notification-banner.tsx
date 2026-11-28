@@ -4,12 +4,13 @@ import { useEffect } from "react"
 import { X, Info, CheckCircle2, AlertTriangle } from "lucide-react"
 import { useNotificationStore } from "@/stores/notification-store"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 const AUTO_DISMISS_MS = 4000
 const ERROR_DISMISS_MS = 8000
 
 export function NotificationBanner() {
-  const { notifications, removeNotification } = useNotificationStore()
+  const { notifications, removeNotification } = useNotificationStore(useShallow((s) => ({ notifications: s.notifications, removeNotification: s.removeNotification })))
 
   useEffect(() => {
     if (notifications.length === 0) return

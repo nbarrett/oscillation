@@ -12,6 +12,7 @@ import { useSchoolStore } from "@/stores/school-store"
 import { usePoiSettingsStore } from "@/stores/poi-settings-store"
 import { type PoiIconOption } from "@/stores/poi-types"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 function isWithinRange(lat1: number, lng1: number, lat2: number, lng2: number, metres: number): boolean {
   const R = 6371000
@@ -40,13 +41,13 @@ function styledSvg(svgTemplate: string, colour: string, size: number): string {
 }
 
 export default function GameObjectives() {
-  const { selectedPois, players, localPlayerName } = useGameStore()
+  const { selectedPois, players, localPlayerName } = useGameStore(useShallow((s) => ({ selectedPois: s.selectedPois, players: s.players, localPlayerName: s.localPlayerName })))
   const pubIconStyle = usePubStore((s) => s.pubIconStyle)
   const spireIconStyle = useSpireStore((s) => s.spireIconStyle)
   const towerIconStyle = useTowerStore((s) => s.towerIconStyle)
   const phoneIconStyle = usePhoneStore((s) => s.phoneIconStyle)
   const schoolIconStyle = useSchoolStore((s) => s.schoolIconStyle)
-  const { iconDetailMode } = usePoiSettingsStore()
+  const { iconDetailMode } = usePoiSettingsStore(useShallow((s) => ({ iconDetailMode: s.iconDetailMode })))
 
   const categoryIcons: Record<string, string> = useMemo(() => ({
     pub: styledSvg(resolveIcon(PUB_ICON_OPTIONS, pubIconStyle, iconDetailMode), POI_COLOURS.pub, 14),

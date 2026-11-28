@@ -11,11 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useShallow } from "zustand/react/shallow"
 
 const providerOptions = Object.values(MappingProvider)
 
 export default function MappingProviderSelector() {
-  const { mappingProvider, setMappingProvider } = useMapStore()
+  const { mappingProvider, setMappingProvider } = useMapStore(useShallow((s) => ({ mappingProvider: s.mappingProvider, setMappingProvider: s.setMappingProvider })))
 
   useEffect(() => {
     log.debug("MappingProviderSelector:mappingProvider:", mappingProvider)

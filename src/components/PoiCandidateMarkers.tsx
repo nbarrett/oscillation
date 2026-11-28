@@ -14,6 +14,7 @@ import { usePoiSettingsStore } from "@/stores/poi-settings-store"
 import { type PoiIconOption } from "@/stores/poi-types"
 import { trpc } from "@/lib/trpc/client"
 import { isNearMotorway } from "@/lib/road-data"
+import { useShallow } from "zustand/react/shallow"
 
 const ICON_SIZE = 40
 const SELECTED_ICON_SIZE = 52
@@ -47,7 +48,7 @@ function resolveIcon<T extends string>(
 export default function PoiCandidateMarkers() {
   const map = useMap()
   const layerRef = useRef<L.LayerGroup | null>(null)
-  const { poiCandidates, selectedPois, playerId, sessionId, activePickingCategory, players, pickingPlayerIndex, localPlayerName } = useGameStore()
+  const { poiCandidates, selectedPois, playerId, sessionId, activePickingCategory, players, pickingPlayerIndex, localPlayerName } = useGameStore(useShallow((s) => ({ poiCandidates: s.poiCandidates, selectedPois: s.selectedPois, playerId: s.playerId, sessionId: s.sessionId, activePickingCategory: s.activePickingCategory, players: s.players, pickingPlayerIndex: s.pickingPlayerIndex, localPlayerName: s.localPlayerName })))
   const utils = trpc.useUtils()
 
   const pubIconStyle = usePubStore((s) => s.pubIconStyle)

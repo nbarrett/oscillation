@@ -22,6 +22,7 @@ import GridSelectionButton from "./GridSelectionButton"
 import CardDrawDialog from "./CardDrawDialog"
 import TokenCollectedDialog, { type TokenCollection } from "./TokenCollectedDialog"
 import { cn } from "@/lib/cn"
+import { useShallow } from "zustand/react/shallow"
 
 const CATEGORY_TO_COLOUR: Record<string, string> = {
   pub: "blue",
@@ -57,14 +58,14 @@ export default function DiceRoller() {
     diceValues,
     setDiceValues,
     diceRolling: storeDiceRolling,
-  } = useGameStore()
+  } = useGameStore(useShallow((s) => ({ gameTurnState: s.gameTurnState, handleEndTurn: s.handleEndTurn, setPlayerZoomRequest: s.setPlayerZoomRequest, sessionId: s.sessionId, playerId: s.playerId, currentPlayerName: s.currentPlayerName, diceResult: s.diceResult, movementPath: s.movementPath, localPlayerName: s.localPlayerName, setPendingServerUpdate: s.setPendingServerUpdate, phase: s.phase, selectedPois: s.selectedPois, gameBounds: s.gameBounds, cardTrigger: s.cardTrigger, setCardTrigger: s.setCardTrigger, handleCardRelocation: s.handleCardRelocation, previewPaths: s.previewPaths, previewPathIndex: s.previewPathIndex, cyclePreviewPath: s.cyclePreviewPath, confirmPreviewPath: s.confirmPreviewPath, diceValues: s.diceValues, setDiceValues: s.setDiceValues, diceRolling: s.diceRolling })))
 
   const pubs = usePubStore(s => s.pubs)
   const spires = useSpireStore(s => s.spires)
   const towers = useTowerStore(s => s.towers)
   const phones = usePhoneStore(s => s.phones)
   const schools = useSchoolStore(s => s.schools)
-  const { addNotification } = useNotificationStore()
+  const { addNotification } = useNotificationStore(useShallow((s) => ({ addNotification: s.addNotification })))
   const {
     missedTurns,
     decrementMissedTurns,
@@ -79,7 +80,7 @@ export default function DiceRoller() {
     setMissedTurns,
     isPlacingObstruction,
     isRemovingObstruction,
-  } = useDeckStore()
+  } = useDeckStore(useShallow((s) => ({ missedTurns: s.missedTurns, decrementMissedTurns: s.decrementMissedTurns, drawnDeckCard: s.drawnDeckCard, queueDraw: s.queueDraw, processNextDraw: s.processNextDraw, clearDrawnCard: s.clearDrawnCard, setExtraThrow: s.setExtraThrow, setDrawnDeckCard: s.setDrawnDeckCard, setPlacingObstruction: s.setPlacingObstruction, setRemovingObstruction: s.setRemovingObstruction, setMissedTurns: s.setMissedTurns, isPlacingObstruction: s.isPlacingObstruction, isRemovingObstruction: s.isRemovingObstruction })))
 
   const [localRolling, setRolling] = useState(false)
   const isRolling = localRolling || storeDiceRolling

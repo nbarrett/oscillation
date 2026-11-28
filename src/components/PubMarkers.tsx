@@ -11,6 +11,7 @@ import { useCurrentPlayer, useGameStore } from "@/stores/game-store";
 import { api } from "@/lib/trpc/client";
 import { latLngToGridKey, gridHasABRoad } from "@/lib/road-data";
 import { isWithinBounds } from "@/lib/area-size";
+import { useShallow } from "zustand/react/shallow";
 
 const MAX_VISIBLE_MARKERS = 200;
 const BOUNDS_EXPANSION = 0.3;
@@ -51,7 +52,7 @@ export default function PubMarkers() {
   const fetchingRef = useRef(false);
   const trpcUtils = api.useUtils();
 
-  const { pubs, showPubs, pubIconStyle, setPubs, setFetchedBounds, boundsContainedByFetched } = usePubStore();
+  const { pubs, showPubs, pubIconStyle, setPubs, setFetchedBounds, boundsContainedByFetched } = usePubStore(useShallow((s) => ({ pubs: s.pubs, showPubs: s.showPubs, pubIconStyle: s.pubIconStyle, setPubs: s.setPubs, setFetchedBounds: s.setFetchedBounds, boundsContainedByFetched: s.boundsContainedByFetched })));
   const iconDetailMode = usePoiSettingsStore((s) => s.iconDetailMode);
   const currentPlayer = useCurrentPlayer();
   const gameBounds = useGameStore((s) => s.gameBounds);
