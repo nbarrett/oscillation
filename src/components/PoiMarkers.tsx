@@ -16,6 +16,7 @@ const BOUNDS_EXPANSION = 0.3;
 const DEBOUNCE_MS = 500;
 const ICON_SIZE = 48;
 const POI_RADIUS_METRES = 1_000;
+const NO_SEEN_POIS: string[] = [];
 
 function buildIcon(svgTemplate: string, colour: string): L.DivIcon {
   const coloured = svgTemplate
@@ -77,7 +78,7 @@ export default function PoiMarkers<T extends string>({
   const iconDetailMode = usePoiSettingsStore((s) => s.iconDetailMode);
   const currentPlayer = useCurrentPlayer();
   const gameBounds = useGameStore((s) => s.gameBounds);
-  const seenList = useGameStore((s) => s.seenPoiIds[label] ?? []);
+  const seenList = useGameStore((s) => s.seenPoiIds[label] ?? NO_SEEN_POIS);
   const addSeenPoi = useGameStore((s) => s.addSeenPoi);
 
   const seenSet = useMemo(() => new Set(seenList), [seenList]);

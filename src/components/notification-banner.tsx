@@ -32,12 +32,12 @@ export function NotificationBanner() {
   if (notifications.length === 0) return null
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9998] flex flex-col gap-2 w-full max-w-sm px-4">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-9998 flex flex-col gap-2 w-full max-w-sm px-4">
       {notifications.map((notification) => (
         <div
           key={notification.id}
           className={cn(
-            "flex items-center gap-3 rounded-lg border px-4 py-2.5 shadow-lg backdrop-blur-sm",
+            "flex items-center gap-3 rounded-lg border px-4 py-2.5 shadow-lg backdrop-blur-xs",
             "animate-in slide-in-from-bottom-2 fade-in-0 duration-200",
             notification.type === "error"
               ? "border-[#d40058]/40 bg-[#d40058]/10 text-[#d40058]"

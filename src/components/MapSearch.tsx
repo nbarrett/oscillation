@@ -152,11 +152,11 @@ export default function MapSearch() {
 
   if (!expanded) {
     return (
-      <div className="absolute top-2 left-12 z-[1000]">
+      <div className="absolute top-2 left-12 z-1000">
         <Button
           variant="outline"
           size="icon"
-          className="h-9 w-9 bg-background/95 backdrop-blur-sm shadow-md"
+          className="h-9 w-9 bg-background/95 backdrop-blur-xs shadow-md"
           onClick={handleExpand}
         >
           <Search className="h-4 w-4" />
@@ -166,8 +166,8 @@ export default function MapSearch() {
   }
 
   return (
-    <div className="absolute top-2 left-12 z-[1000] flex flex-col gap-1">
-      <div className="flex items-center gap-1 bg-background/95 backdrop-blur-sm rounded-md shadow-md border p-1">
+    <div className="absolute top-2 left-12 z-1000 flex flex-col gap-1">
+      <div className="flex items-center gap-1 bg-background/95 backdrop-blur-xs rounded-md shadow-md border p-1">
         <Input
           ref={inputRef}
           value={query}
@@ -180,7 +180,7 @@ export default function MapSearch() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 flex-shrink-0"
+          className="h-8 w-8 shrink-0"
           onClick={() => void handleSearch()}
           disabled={searching || !query.trim()}
         >
@@ -189,7 +189,7 @@ export default function MapSearch() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 flex-shrink-0"
+          className="h-8 w-8 shrink-0"
           onClick={handleClose}
         >
           <X className="h-4 w-4" />
@@ -197,22 +197,22 @@ export default function MapSearch() {
       </div>
 
       {results.length > 0 && (
-        <div className="flex items-center gap-1 bg-background/95 backdrop-blur-sm rounded-md shadow-md border px-2 py-1">
+        <div className="flex items-center gap-1 bg-background/95 backdrop-blur-xs rounded-md shadow-md border px-2 py-1">
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 flex-shrink-0"
+            className="h-7 w-7 shrink-0"
             onClick={handlePrev}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="text-xs text-muted-foreground whitespace-nowrap min-w-[4rem] text-center">
+          <span className="text-xs text-muted-foreground whitespace-nowrap min-w-16 text-center">
             {currentIndex + 1} of {results.length}
           </span>
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 flex-shrink-0"
+            className="h-7 w-7 shrink-0"
             onClick={handleNext}
           >
             <ChevronRight className="h-4 w-4" />
@@ -224,7 +224,7 @@ export default function MapSearch() {
       )}
 
       {results.length === 0 && query && !searching && hasSearched && (
-        <div className="bg-background/95 backdrop-blur-sm rounded-md shadow-md border px-2 py-1">
+        <div className="bg-background/95 backdrop-blur-xs rounded-md shadow-md border px-2 py-1">
           <span className="text-xs text-muted-foreground">No results found</span>
         </div>
       )}

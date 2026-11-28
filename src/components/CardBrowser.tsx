@@ -77,7 +77,7 @@ function GameCardTile({ card, draws }: { card: GameCard; draws: DrawRecord[] }) 
 
   return (
     <div
-      className="relative flex-shrink-0"
+      className="relative shrink-0"
       style={{
         transform: `rotate(${tilt}deg)`,
         transformOrigin: "center bottom",
@@ -99,7 +99,7 @@ function GameCardTile({ card, draws }: { card: GameCard; draws: DrawRecord[] }) 
         <div
           className={cn(
             "px-2 py-1.5 flex items-center gap-1.5",
-            `bg-gradient-to-br ${config.headerGradient}`,
+            `bg-linear-to-br ${config.headerGradient}`,
           )}
           style={{
             boxShadow: "inset 0 1px 0 rgba(255,255,255,0.15), inset 0 -1px 0 rgba(0,0,0,0.2)",
@@ -114,7 +114,7 @@ function GameCardTile({ card, draws }: { card: GameCard; draws: DrawRecord[] }) 
         <div
           className={cn(
             "px-2 py-2 min-h-[80px] flex flex-col gap-1",
-            `bg-gradient-to-br ${config.bgGradient}`,
+            `bg-linear-to-br ${config.bgGradient}`,
           )}
         >
           <p className={cn("text-[10px] font-semibold leading-tight", config.textColor)}>
@@ -195,7 +195,7 @@ export default function CardBrowser({ open, onClose, sessionId }: CardBrowserPro
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-5xl w-full max-h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-5 pb-3 border-b flex-shrink-0">
+        <DialogHeader className="px-6 pt-5 pb-3 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2 text-lg">
             <Shuffle className="h-5 w-5 text-primary" />
             Card Decks

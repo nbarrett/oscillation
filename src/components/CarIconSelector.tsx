@@ -28,7 +28,7 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
                       isTaken
                         ? "border-muted bg-muted opacity-30 cursor-not-allowed"
                         : preferredCar === option.style
-                          ? "border-primary bg-primary/10 shadow-sm"
+                          ? "border-primary bg-primary/10 shadow-xs"
                           : "border-muted bg-background hover:border-muted-foreground/30 hover:scale-110"
                     )}
                   >

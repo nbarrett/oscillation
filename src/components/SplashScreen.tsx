@@ -113,7 +113,7 @@ export default function SplashScreen({ onStart }: SplashScreenProps) {
         <div className="relative flex min-h-[280px] items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
           <div
             style={fadeInUp(0.16)}
-            className="relative h-[280px] w-full max-w-[820px] overflow-hidden rounded-[2rem] border border-white/35 bg-white/10 shadow-[0_30px_100px_rgba(17,15,50,0.45)] sm:h-[460px] xl:h-[620px]"
+            className="relative h-[280px] w-full max-w-[820px] overflow-hidden rounded-4xl border border-white/35 bg-white/10 shadow-[0_30px_100px_rgba(17,15,50,0.45)] sm:h-[460px] xl:h-[620px]"
           >
             {lite ? (
               <img

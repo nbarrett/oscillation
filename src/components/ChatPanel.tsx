@@ -231,7 +231,7 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
 
   return (
     <div
-      className="flex h-full max-md:fixed max-md:inset-0 max-md:z-[1200] max-md:w-full max-md:min-w-0"
+      className="flex h-full max-md:fixed max-md:inset-0 max-md:z-1200 max-md:w-full max-md:min-w-0"
       style={{ width: `${width}px`, minWidth: `${width}px` }}
     >
       <div
@@ -287,7 +287,7 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
                       onClick={() => window.open(msg.imageUrl!, "_blank")}
                     />
                   )}
-                  {msg.text && <div className="break-words">{emojify(msg.text)}</div>}
+                  {msg.text && <div className="wrap-break-word">{emojify(msg.text)}</div>}
                   <div className={cn(
                     "text-[10px] mt-1 opacity-60"
                   )}>

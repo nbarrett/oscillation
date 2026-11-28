@@ -92,7 +92,7 @@ export default function MovementOverlay() {
 
   return (
     <div
-      className="absolute z-[1000] left-1/2 bottom-3 md:bottom-auto md:top-3 w-[min(100%-1.5rem,28rem)] md:w-auto"
+      className="absolute z-1000 left-1/2 bottom-3 md:bottom-auto md:top-3 w-[min(100%-1.5rem,28rem)] md:w-auto"
       style={dragOffset ? { transform: `translate(calc(-50% + ${dragOffset.x}px), ${dragOffset.y}px)` } : { transform: "translateX(-50%)" }}
     >
       <div
@@ -252,7 +252,7 @@ export default function MovementOverlay() {
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
-                <div className="min-w-[7rem]">
+                <div className="min-w-28">
                   <div className="text-sm md:text-lg font-bold">
                     Move {previewPathIndex + 1} of {previewPaths.length}
                   </div>

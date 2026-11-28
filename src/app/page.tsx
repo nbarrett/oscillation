@@ -80,7 +80,7 @@ function RoadDataIndicator() {
   if (phase !== "playing" || roadDataStatus === "loaded") return null
 
   return (
-    <div className="absolute bottom-3 left-3 z-[1000]">
+    <div className="absolute bottom-3 left-3 z-1000">
       <div className={cn(
         "px-3 py-1.5 rounded-lg text-xs font-medium shadow-lg",
         roadDataStatus === "loading" && "bg-amber-500/90 text-white animate-pulse",
@@ -100,7 +100,7 @@ function ChatToggleButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="absolute bottom-4 right-4 z-[1000] p-2.5 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 transition-colors"
+      className="absolute bottom-4 right-4 z-1000 p-2.5 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 transition-colors"
     >
       <MessageCircle className="h-5 w-5" />
       {unreadCount > 0 && (
@@ -194,14 +194,14 @@ export default function GamePage() {
       "min-h-dvh bg-background flex flex-col",
       inSession && (phase === "playing" || phase === "picking") && "h-dvh overflow-hidden",
     )}>
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
         <div className="w-full flex h-14 items-center justify-between px-4">
           <div className="flex items-center gap-3">
             <a
               href="https://labs.os.uk"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-shrink-0"
+              className="shrink-0"
             >
               <div className="relative h-8 w-[80px] bg-white rounded p-0.5">
                 <img
@@ -262,7 +262,7 @@ export default function GamePage() {
       <main className={cn(
         "w-full max-w-[100vw] overflow-x-hidden flex-1 flex flex-col min-h-0",
         inSession && phase === "playing"
-          ? "px-0 py-0 md:px-4 md:py-3 gap-0 md:gap-3 pb-[7.5rem] md:pb-3"
+          ? "px-0 py-0 md:px-4 md:py-3 gap-0 md:gap-3 pb-30 md:pb-3"
           : "px-2 md:px-4 py-2 md:py-3 gap-2 md:gap-3",
       )}>
         {validatingSession ? (
@@ -403,7 +403,7 @@ export default function GamePage() {
             </Card>
 
             {phase === "playing" && (
-            <div className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background/95 backdrop-blur border-t px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <div className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background/95 backdrop-blur-sm border-t px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center gap-2 overflow-x-auto">
                 <GameObjectives />
               </div>

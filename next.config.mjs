@@ -9,18 +9,9 @@ const nextConfig = {
   output: "standalone",
   outputFileTracingRoot: __dirname,
   transpilePackages: ["leaflet", "react-leaflet", "proj4leaflet"],
-  serverExternalPackages: ["better-sqlite3"],
-  webpack: (config, { isServer }) => {
-    if (!isServer) {
-      config.resolve = config.resolve || {}
-      config.resolve.fallback = {
-        ...config.resolve.fallback,
-        fs: false,
-        net: false,
-        tls: false,
-      }
-    }
-    return config
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
+  turbopack: {
+    root: __dirname,
   },
 }
 

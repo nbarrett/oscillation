@@ -69,9 +69,9 @@ function GameplayPreviewMarkers() {
 
 function BrandingOverlay() {
   return (
-    <div className="absolute inset-x-0 bottom-0 flex flex-col items-center pb-4 pt-16 bg-gradient-to-t from-card via-card/70 to-transparent">
+    <div className="absolute inset-x-0 bottom-0 flex flex-col items-center pb-4 pt-16 bg-linear-to-t from-card via-card/70 to-transparent">
       <div className="flex items-center gap-4 mb-2">
-        <a href="https://labs.os.uk" target="_blank" rel="noopener noreferrer" className="flex-shrink-0">
+        <a href="https://labs.os.uk" target="_blank" rel="noopener noreferrer" className="shrink-0">
           <div className="h-10 w-[80px] bg-white rounded p-1 shadow-md">
             <img src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-full w-full object-contain" />
           </div>
@@ -88,7 +88,7 @@ function BrandingOverlay() {
 
 export function MapPreviewHeader({ height = "h-80" }: { height?: string }) {
   return (
-    <div className={`relative ${height} bg-gradient-to-br from-primary/20 via-primary/10 to-background overflow-hidden`}>
+    <div className={`relative ${height} bg-linear-to-br from-primary/20 via-primary/10 to-background overflow-hidden`}>
       <MapImageBackground />
       <GameplayPreviewMarkers />
       <BrandingOverlay />

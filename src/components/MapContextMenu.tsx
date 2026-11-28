@@ -146,7 +146,7 @@ export default function MapContextMenu() {
         >
           <button
             onClick={handleAddStartingPoint}
-            className="relative flex w-full cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+            className="relative flex w-full cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-hidden hover:bg-accent hover:text-accent-foreground"
           >
             <MapPin className="mr-2 h-4 w-4 text-primary" />
             Add as Starting Point

@@ -114,7 +114,7 @@ export default function PoiPicker() {
             </CardContent>
           </Card>
         )}
-        <Card className="flex-[3] basis-0 min-w-0">
+        <Card className="flex-3 basis-0 min-w-0">
           <CardContent className="p-3 md:p-4">
             <div className="space-y-2">
               <div className="flex items-center gap-4 w-full">
@@ -263,7 +263,7 @@ export default function PoiPicker() {
       </div>
 
       {celebration && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center pointer-events-none animate-bounce-in">
+        <div className="fixed inset-0 z-1000 flex items-center justify-center pointer-events-none animate-bounce-in">
           <div className="bg-primary/95 text-primary-foreground px-8 py-4 rounded-xl shadow-2xl text-center">
             <div className="text-2xl font-bold">{celebration.placed} placed!</div>
             <div className="text-sm mt-1 opacity-90">

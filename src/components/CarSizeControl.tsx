@@ -11,9 +11,9 @@ export default function CarSizeControl() {
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="absolute bottom-4 right-2 z-[1000]">
+    <div className="absolute bottom-4 right-2 z-1000">
       {open && (
-        <div className="mb-2 bg-background/95 backdrop-blur-sm rounded-md shadow-md border p-3 w-48">
+        <div className="mb-2 bg-background/95 backdrop-blur-xs rounded-md shadow-md border p-3 w-48">
           <div className="text-xs font-medium mb-2">Car Size</div>
           <Slider
             value={[carSize]}
@@ -27,7 +27,7 @@ export default function CarSizeControl() {
       <Button
         variant="outline"
         size="icon"
-        className="h-9 w-9 bg-background/95 backdrop-blur-sm shadow-md"
+        className="h-9 w-9 bg-background/95 backdrop-blur-xs shadow-md"
         onClick={() => setOpen(!open)}
       >
         <Car className="h-4 w-4" />

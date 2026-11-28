@@ -775,7 +775,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                           {validation.data.errorDetails && (
                             <details className="text-xs text-muted-foreground">
                               <summary className="cursor-pointer hover:text-foreground">Technical details</summary>
-                              <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[10px] leading-tight bg-muted/50 p-2 rounded">{validation.data.errorDetails}</pre>
+                              <pre className="mt-1 whitespace-pre-wrap wrap-break-word font-mono text-[10px] leading-tight bg-muted/50 p-2 rounded">{validation.data.errorDetails}</pre>
                             </details>
                           )}
                           <div className="space-y-2">

@@ -38,7 +38,7 @@ function ErrorHistoryRow({ error, onRemove }: { error: ErrorItem; onRemove: (id:
     <div className="flex items-start gap-2 px-3 py-2 border-b border-border/50 last:border-b-0 text-xs">
       <AlertCircle className="h-3.5 w-3.5 shrink-0 text-destructive mt-0.5" />
       <div className="flex-1 min-w-0">
-        <p className="text-foreground break-words">{error.message}</p>
+        <p className="text-foreground wrap-break-word">{error.message}</p>
         <p className="text-muted-foreground mt-0.5">{formatTime(error.timestamp)}</p>
       </div>
       <CopyButton text={`[${formatTime(error.timestamp)}] ${error.message}`} />
@@ -88,10 +88,10 @@ export function ErrorSnackbar() {
   return (
     <>
       {latestUndismissed && !panelOpen && (
-        <div className="fixed bottom-16 right-4 z-[9999] w-full max-w-sm">
+        <div className="fixed bottom-16 right-4 z-9999 w-full max-w-sm">
           <div
             className={cn(
-              "flex items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/10 backdrop-blur-sm p-3 shadow-lg",
+              "flex items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/10 backdrop-blur-xs p-3 shadow-lg",
               "animate-in slide-in-from-bottom-2 fade-in-0 duration-200"
             )}
           >
@@ -113,8 +113,8 @@ export function ErrorSnackbar() {
         <button
           onClick={togglePanel}
           className={cn(
-            "fixed bottom-4 right-4 z-[9999] flex items-center gap-2 rounded-full px-3 py-2 shadow-lg transition-colors",
-            "border border-destructive/50 bg-destructive/10 backdrop-blur-sm hover:bg-destructive/20",
+            "fixed bottom-4 right-4 z-9999 flex items-center gap-2 rounded-full px-3 py-2 shadow-lg transition-colors",
+            "border border-destructive/50 bg-destructive/10 backdrop-blur-xs hover:bg-destructive/20",
           )}
           title={panelOpen ? "Close error history" : "View error history"}
         >
@@ -128,7 +128,7 @@ export function ErrorSnackbar() {
       )}
 
       {panelOpen && (
-        <div className="fixed bottom-14 right-4 z-[9998] w-full max-w-sm animate-in slide-in-from-bottom-2 fade-in-0 duration-150">
+        <div className="fixed bottom-14 right-4 z-9998 w-full max-w-sm animate-in slide-in-from-bottom-2 fade-in-0 duration-150">
           <div className="rounded-lg border border-border bg-card shadow-xl overflow-hidden">
             <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/50">
               <span className="text-xs font-medium text-foreground">

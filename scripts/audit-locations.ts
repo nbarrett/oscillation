@@ -1,9 +1,9 @@
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/server/db/client";
 import { areaSizeBounds } from "../src/lib/area-size";
 import { validatePoiCoverage } from "../src/server/overpass";
 import { POI_CATEGORY_LABELS, type PoiCategory } from "../src/lib/poi-categories";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 const AREA_SIZE = "standard" as const;
 const MAX_VALIDATION_ATTEMPTS = 4;

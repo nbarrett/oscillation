@@ -70,7 +70,7 @@ export default function PlayerPositions() {
                 return (
                   <span
                     key={colour}
-                    className="inline-flex items-center justify-center h-4 min-w-[1rem] px-1 rounded-full text-[10px] font-bold text-white"
+                    className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full text-[10px] font-bold text-white"
                     style={{ backgroundColor: TOKEN_HEX[colour] }}
                     title={`${count} ${colour} token${count === 1 ? "" : "s"}`}
                   >

@@ -92,8 +92,8 @@ export default function SelectedPoiMarkers() {
   }), [pubIconStyle, spireIconStyle, towerIconStyle, phoneIconStyle, schoolIconStyle, iconDetailMode])
 
   const localPlayer = players.find(p => p.name === localPlayerName)
-  const visitedPois = localPlayer?.visitedPois ?? []
-  const visitedSet = useMemo(() => new Set(visitedPois), [visitedPois.join(",")])
+  const visitedKey = (localPlayer?.visitedPois ?? []).join(",")
+  const visitedSet = useMemo(() => new Set(visitedKey ? visitedKey.split(",") : []), [visitedKey])
 
   const renderMarkers = useCallback(() => {
     if (!layerRef.current || !map) return

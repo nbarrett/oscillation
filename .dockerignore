@@ -9,3 +9,11 @@ fly.toml
 README.md
 images-story
 
+.env
+.env.*
+!.env.example
+.next
+.claude
+.claude-swarm
+logs
+non-vcs

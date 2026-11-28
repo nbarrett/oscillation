@@ -1,6 +1,6 @@
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/server/db/client";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 const defaultStartingPoints = [
   { name: "Challock", lat: 51.21861, lng: 0.88011 },

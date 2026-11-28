@@ -1065,21 +1065,45 @@ export const gameRouter = createTRPCRouter({
       playerId: z.string(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const result = await ctx.db.gamePlayer.deleteMany({
-        where: { id: input.playerId },
-      })
-
-      if (result.count > 0) {
-        const remainingPlayers = await ctx.db.gamePlayer.count({
-          where: { sessionId: input.sessionId },
+      await ctx.db.$transaction(async (tx) => {
+        const session = await tx.gameSession.findUnique({
+          where: { id: input.sessionId },
+          include: { players: { orderBy: { turnOrder: "asc" } } },
         })
+        if (!session) return
 
-        if (remainingPlayers === 0) {
-          await ctx.db.gameSession.delete({
-            where: { id: input.sessionId },
-          }).catch(() => {})
+        const leavingIndex = session.players.findIndex(p => p.id === input.playerId)
+        if (leavingIndex === -1) return
+
+        await tx.gamePlayer.delete({ where: { id: input.playerId } })
+
+        const remaining = session.players.filter(p => p.id !== input.playerId)
+        if (remaining.length === 0) {
+          await tx.gameSession.delete({ where: { id: input.sessionId } })
+          return
         }
-      }
+
+        for (const [index, player] of remaining.entries()) {
+          if (player.turnOrder !== index) {
+            await tx.gamePlayer.update({ where: { id: player.id }, data: { turnOrder: index } })
+          }
+        }
+
+        const adjustIndex = (index: number) => {
+          const shifted = leavingIndex < index ? index - 1 : index
+          return shifted % remaining.length
+        }
+        const wasCurrent = leavingIndex === session.currentTurn
+
+        await tx.gameSession.update({
+          where: { id: input.sessionId },
+          data: {
+            currentTurn: adjustIndex(session.currentTurn),
+            pickingPlayerIndex: adjustIndex(session.pickingPlayerIndex),
+            ...(wasCurrent ? { dice1: null, dice2: null } : {}),
+          },
+        })
+      })
 
       return { success: true }
     }),

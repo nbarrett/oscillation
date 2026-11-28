@@ -37,7 +37,7 @@ export default function PoiIconSelector<T extends string>({
                   className={cn(
                     "flex items-center justify-center w-9 h-9 rounded-md border-2 transition-all hover:scale-110",
                     selected === option.style
-                      ? "border-primary bg-primary/10 shadow-sm"
+                      ? "border-primary bg-primary/10 shadow-xs"
                       : "border-muted bg-background hover:border-muted-foreground/30"
                   )}
                   dangerouslySetInnerHTML={{
