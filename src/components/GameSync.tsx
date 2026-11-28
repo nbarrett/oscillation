@@ -35,6 +35,7 @@ export default function GameSync() {
   const lastProcessedMoveRef = useRef<string | null>(null)
   const lastActivityLengthRef = useRef<number>(0)
   const pendingTicksRef = useRef(0)
+  const newestUpdateRef = useRef<{ sessionId: string; at: number } | null>(null)
 
   const phase = useGameStore((s) => s.phase)
   const pollInterval = phase === "playing" ? 2500 : 5000
@@ -60,6 +61,13 @@ export default function GameSync() {
 
   useEffect(() => {
     if (gameState) {
+      const updatedAt = new Date(gameState.updatedAt).getTime()
+      const newest = newestUpdateRef.current
+      if (newest && newest.sessionId === gameState.id && updatedAt < newest.at) {
+        return
+      }
+      newestUpdateRef.current = { sessionId: gameState.id, at: updatedAt }
+
       const currentPlayerNames = gameState.players.map(p => p.name)
       const previousNames = previousPlayerNamesRef.current
 
@@ -91,7 +99,7 @@ export default function GameSync() {
 
 
       const moveKey = gameState.lastMovePlayer && gameState.lastMovePath
-        ? `${gameState.lastMovePlayer}:${gameState.currentTurn}:${gameState.updatedAt}`
+        ? `${gameState.lastMovePlayer}:${gameState.currentTurn}:${JSON.stringify(gameState.lastMovePath)}`
         : null
       const movedByThisClient = gameState.lastMovePlayer === useGameStore.getState().localPlayerName
         || (!!gameState.lastMovePlayer?.startsWith("Bot ") && !!playerId && gameState.creatorPlayerId === playerId)

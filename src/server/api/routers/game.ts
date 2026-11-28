@@ -28,6 +28,29 @@ interface ActivityEntry {
   message: string
 }
 
+function assertActingTurn<P extends { id: string; name: string }>(
+  session: { creatorPlayerId: string | null; currentTurn: number; players: P[] },
+  input: { playerId: string; botName?: string | null },
+) {
+  const currentPlayer = session.players[session.currentTurn]
+  if (!currentPlayer) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "No current player." })
+  }
+  if (input.botName) {
+    if (currentPlayer.name !== input.botName || !currentPlayer.name.startsWith("Bot ")) {
+      throw new TRPCError({ code: "CONFLICT", message: `It's not ${input.botName}'s turn.` })
+    }
+    if (session.creatorPlayerId !== input.playerId) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the game creator can play for bots." })
+    }
+    return currentPlayer
+  }
+  if (currentPlayer.id !== input.playerId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "It's not your turn!" })
+  }
+  return currentPlayer
+}
+
 function capitalizeName(name: string): string {
   return name.trim().replace(/\b\w/g, (c) => c.toUpperCase())
 }
@@ -543,6 +566,7 @@ export const gameRouter = createTRPCRouter({
       playerId: z.string(),
       dice1: z.number().min(1).max(6),
       dice2: z.number().min(1).max(6),
+      botName: z.string().nullish(),
     }))
     .mutation(async ({ ctx, input }) => {
       const session = await ctx.db.gameSession.findUnique({
@@ -558,19 +582,18 @@ export const gameRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Game is not in progress." })
       }
 
-      const currentPlayer = session.players[session.currentTurn]
-      const isBot = currentPlayer?.name.startsWith("Bot ")
-      if (!isBot && currentPlayer?.id !== input.playerId) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "It's not your turn!" })
-      }
+      assertActingTurn(session, input)
 
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
+      const claimed = await ctx.db.gameSession.updateMany({
+        where: { id: input.sessionId, currentTurn: session.currentTurn, dice1: null },
         data: {
           dice1: input.dice1,
           dice2: input.dice2,
         },
       })
+      if (claimed.count === 0) {
+        throw new TRPCError({ code: "CONFLICT", message: "Dice already rolled this turn." })
+      }
 
       return { success: true, total: input.dice1 + input.dice2 }
     }),
@@ -583,6 +606,7 @@ export const gameRouter = createTRPCRouter({
       newLng: z.number().optional(),
       visitedPoiIds: z.array(z.string()).optional(),
       movePath: z.array(z.string()).optional(),
+      botName: z.string().nullish(),
     }))
     .mutation(async ({ ctx, input }) => {
       const session = await ctx.db.gameSession.findUnique({
@@ -598,13 +622,8 @@ export const gameRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Game is not in progress." })
       }
 
-      const currentPlayer = session.players[session.currentTurn]
-      const isBotTurn = currentPlayer?.name.startsWith("Bot ")
-      if (!isBotTurn && currentPlayer?.id !== input.playerId) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "It's not your turn!" })
-      }
-
-      const turnPlayerId = isBotTurn ? currentPlayer!.id : input.playerId
+      const currentPlayer = assertActingTurn(session, input)
+      const turnPlayerId = currentPlayer.id
 
       if (input.newLat != null && input.newLng != null) {
         if (session.startLat != null && session.startLng != null) {
@@ -710,8 +729,8 @@ export const gameRouter = createTRPCRouter({
 
       if (!winner) {
         const nextTurn = (session.currentTurn + 1) % session.players.length
-        await ctx.db.gameSession.update({
-          where: { id: input.sessionId },
+        await ctx.db.gameSession.updateMany({
+          where: { id: input.sessionId, currentTurn: session.currentTurn },
           data: {
             currentTurn: nextTurn,
             dice1: null,
@@ -991,6 +1010,7 @@ export const gameRouter = createTRPCRouter({
     .input(z.object({
       sessionId: z.string(),
       playerId: z.string(),
+      botName: z.string().nullish(),
     }))
     .mutation(async ({ ctx, input }) => {
       const session = await ctx.db.gameSession.findUnique({
@@ -1003,6 +1023,7 @@ export const gameRouter = createTRPCRouter({
       }
 
       const currentPlayer = session.players[session.currentTurn]
+      assertActingTurn(session, input)
       if (!currentPlayer || currentPlayer.missedTurns <= 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "No missed turns to skip." })
       }
@@ -1013,8 +1034,8 @@ export const gameRouter = createTRPCRouter({
       })
 
       const nextTurn = (session.currentTurn + 1) % session.players.length
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
+      await ctx.db.gameSession.updateMany({
+        where: { id: input.sessionId, currentTurn: session.currentTurn },
         data: {
           currentTurn: nextTurn,
           dice1: null,

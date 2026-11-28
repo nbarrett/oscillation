@@ -20,6 +20,7 @@ import { cn } from "@/lib/cn"
 import { cancelRoadDataLoad, loadRoadData } from "@/lib/road-data"
 import { AREA_SIZE_PRESETS } from "@/lib/area-size"
 import { useShallow } from "zustand/react/shallow"
+import { useMediaQuery } from "@/hooks/use-media-query"
 
 const DiceRoller = dynamic(() => import("@/components/DiceRoller"), { ssr: false })
 const PlayerPositions = dynamic(() => import("@/components/PlayerPositions"), { ssr: false })
@@ -138,6 +139,7 @@ export default function GamePage() {
   const { data: locations } = trpc.locations.getAll.useQuery()
   const [settingsExpanded, setSettingsExpanded] = useState(false)
   const [activityExpanded, setActivityExpanded] = useState(false)
+  const isDesktop = useMediaQuery("(min-width: 768px)")
   const [cardsOpen, setCardsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [showVictory, setShowVictory] = useState(false)
@@ -303,7 +305,7 @@ export default function GamePage() {
                 <div className="flex flex-wrap items-center gap-3 lg:gap-4">
                   <PlayerPositions />
                   <div className="hidden lg:block h-8 w-px bg-border" />
-                  <DiceRoller />
+                  {isDesktop === true && <DiceRoller />}
                   <button
                     onClick={() => setActivityExpanded(!activityExpanded)}
                     className={cn(
@@ -427,7 +429,7 @@ export default function GamePage() {
                 <GameObjectives />
               </div>
               <div className="flex items-center gap-2 mt-1 overflow-x-auto">
-                <DiceRoller />
+                {isDesktop === false && <DiceRoller />}
               </div>
               <div className="flex items-center gap-1.5 mt-2">
                 <button

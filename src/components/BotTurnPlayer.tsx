@@ -18,6 +18,7 @@ import { resolveEdgeCard, resolveMotorwayCard } from "@/lib/card-resolution"
 import { type GameBounds } from "@/lib/area-size"
 import { type DeckType, type ChanceCard, type EdgeCard, type MotorwayCard } from "@/lib/card-decks"
 import { useShallow } from "zustand/react/shallow"
+import { log } from "@/lib/utils"
 
 function distanceSq(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const dLat = lat2 - lat1
@@ -110,6 +111,7 @@ export default function BotTurnPlayer() {
   const pickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const turnTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const activeBotRef = useRef<string | null>(null)
+  const endTurnSentRef = useRef<string | null>(null)
 
   const rollDiceMutation = trpc.game.rollDice.useMutation()
   const endTurnMutation = trpc.game.endTurn.useMutation()
@@ -247,6 +249,7 @@ export default function BotTurnPlayer() {
     if (nextPlayer) {
       setCurrentPlayer(nextPlayer.name)
     }
+    setPendingServerUpdate(true)
     releaseBot(botName)
   }
 
@@ -592,21 +595,28 @@ export default function BotTurnPlayer() {
     const allVisited = [...new Set([...botCollectedPoiRef.current, ...visitedPoiIds])]
     botCollectedPoiRef.current = []
 
+    if (endTurnSentRef.current === botName) return
+    endTurnSentRef.current = botName
     endTurnMutation.mutate({
       sessionId,
       playerId,
+      botName,
       newLat: destination?.[0],
       newLng: destination?.[1],
       visitedPoiIds: allVisited.length > 0 ? allVisited : undefined,
       movePath: endPath,
     }, {
       onSuccess: () => {
+        endTurnSentRef.current = null
         advanceToNextPlayer(botName)
         void utils.game.state.invalidate()
       },
-      onError: () => {
+      onError: (error) => {
+        endTurnSentRef.current = null
+        log.warn(`[BotTurnPlayer] endTurn rejected for ${botName}: ${error.message}`)
         setPendingServerUpdate(false)
         releaseBot(botName)
+        void utils.game.state.invalidate()
       },
     })
   }
@@ -633,7 +643,7 @@ export default function BotTurnPlayer() {
     if (botMissed > 0) {
       decrementMissedTurns(botName)
       setPendingServerUpdate(true)
-      skipMissedTurnMutation.mutate({ sessionId, playerId }, {
+      skipMissedTurnMutation.mutate({ sessionId, playerId, botName }, {
         onSuccess: () => {
           advanceToNextPlayer(botName)
           void utils.game.state.invalidate()
@@ -656,10 +666,12 @@ export default function BotTurnPlayer() {
     rollDiceMutation.mutate({
       sessionId,
       playerId,
+      botName,
       dice1,
       dice2,
     }, {
-      onError: () => {
+      onError: (error) => {
+        log.warn(`[BotTurnPlayer] rollDice rejected for ${botName}: ${error.message}`)
         clearTurnTimers()
         setDiceRolling(false)
         setPendingServerUpdate(false)
