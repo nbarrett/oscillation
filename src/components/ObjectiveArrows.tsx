@@ -129,17 +129,18 @@ export default function ObjectiveArrows() {
     }
 
     setIndicators(arrows)
-  }, [map, unvisitedPois, categorySvgs])
+  }, [map, unvisitedPois, categorySvgs, iconDetailMode])
 
   useEffect(() => {
     if (!map) return
 
-    updateIndicators()
+    const frame = requestAnimationFrame(updateIndicators)
     map.on("move", updateIndicators)
     map.on("zoom", updateIndicators)
     map.on("resize", updateIndicators)
 
     return () => {
+      cancelAnimationFrame(frame)
       map.off("move", updateIndicators)
       map.off("zoom", updateIndicators)
       map.off("resize", updateIndicators)

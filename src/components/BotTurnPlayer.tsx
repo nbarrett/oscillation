@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 import { useGameStore, GameTurnState, occupiedGridKeys, type SelectedPoi } from "@/stores/game-store"
 import { useNotificationStore } from "@/stores/notification-store"
 import { useDeckStore } from "@/stores/deck-store"
@@ -18,6 +18,14 @@ import { resolveEdgeCard, resolveMotorwayCard } from "@/lib/card-resolution"
 import { type GameBounds } from "@/lib/area-size"
 import { type DeckType, type ChanceCard, type EdgeCard, type MotorwayCard } from "@/lib/card-decks"
 import { useShallow } from "zustand/react/shallow"
+
+function randomItem<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)]
+}
+
+function rollDie(): number {
+  return Math.floor(Math.random() * 6) + 1
+}
 import { log } from "@/lib/utils"
 
 function distanceSq(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -168,50 +176,6 @@ export default function BotTurnPlayer() {
     }
   }
 
-  useEffect(() => {
-    return () => {
-      clearTurnTimers()
-      activeBotRef.current = null
-      if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!isBotNeedingPick || !sessionId || !playerId) return
-
-    if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
-
-    pickTimerRef.current = setTimeout(() => {
-      playBotPick()
-    }, 1200)
-
-    return () => {
-      if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
-    }
-  }, [isBotNeedingPick, pickingPlayerIndex, sessionId, playerId])
-
-  useEffect(() => {
-    const activeBot = activeBotRef.current
-    if (activeBot && (activeBot !== currentPlayerName || phase !== "playing")) {
-      clearTurnTimers()
-      activeBotRef.current = null
-    }
-
-    if ((!isBotNeedingRoll && !isBotNeedingMove) || !sessionId || !playerId || !currentPlayerName) return
-    if (activeBotRef.current === currentPlayerName) return
-
-    const botName = currentPlayerName
-    const resuming = !!isBotNeedingMove
-    activeBotRef.current = botName
-    scheduleForBot(botName, 900, () => {
-      if (resuming) {
-        resumeBotMove(botName)
-      } else {
-        playBotTurn(botName)
-      }
-    })
-  }, [isBotNeedingRoll, isBotNeedingMove, currentPlayerName, phase, sessionId, playerId])
-
   function playBotPick() {
     if (!sessionId || !playerId) return
     const state = useGameStore.getState()
@@ -222,7 +186,7 @@ export default function BotTurnPlayer() {
     if (!activeCategory) return
     const eligible = candidates.filter(c => c.category === activeCategory)
     if (eligible.length === 0) return
-    const chosen = eligible[Math.floor(Math.random() * eligible.length)]
+    const chosen = randomItem(eligible)
     pickPoiMutation.mutate({ sessionId, playerId, osmId: chosen.osmId, category: chosen.category })
   }
 
@@ -306,7 +270,7 @@ export default function BotTurnPlayer() {
           const nearby = reachableRoadGrids(nearGridKey, 3, new Set(), gameBounds)
           if (nearby && nearby.size > 0) {
             const keys = [...nearby.keys()]
-            const gridKey = keys[Math.floor(Math.random() * keys.length)]
+            const gridKey = randomItem(keys)
             deckStore.addObstruction({ gridKey, color: effect.color, placedByPlayerId: playerId })
             placeObstructionMutation.mutate({ sessionId, playerId, gridKey, color: effect.color })
           }
@@ -317,7 +281,7 @@ export default function BotTurnPlayer() {
       case "remove_obstruction": {
         const matching = deckStore.obstructions.filter(o => o.color === effect.color)
         if (matching.length > 0) {
-          const target = matching[Math.floor(Math.random() * matching.length)]
+          const target = randomItem(matching)
           deckStore.removeObstruction(target.gridKey)
           removeObstructionMutation.mutate({ sessionId, gridKey: target.gridKey })
         }
@@ -378,7 +342,7 @@ export default function BotTurnPlayer() {
         if (target) {
           destinationGridKey = pickBestEndpoint(candidateEndpoints, target)
         } else {
-          destinationGridKey = candidateEndpoints[Math.floor(Math.random() * candidateEndpoints.length)]
+          destinationGridKey = randomItem(candidateEndpoints)
         }
         destination = gridKeyToLatLng(destinationGridKey)
       }
@@ -416,7 +380,7 @@ export default function BotTurnPlayer() {
                 const newCandidates = newRoad.length > 0 ? newRoad : newExact
 
                 if (newCandidates.length > 0) {
-                  const newPicked = newCandidates[Math.floor(Math.random() * newCandidates.length)]
+                  const newPicked = randomItem(newCandidates)
                   finalDestination = gridKeyToLatLng(newPicked)
                   finalDestinationGridKey = newPicked
                 } else {
@@ -520,14 +484,14 @@ export default function BotTurnPlayer() {
           if (nearby && nearby.size > 0) {
             const keys = [...nearby.keys()].filter(gridHasABRoad)
             const pool = keys.length > 0 ? keys : [...nearby.keys()]
-            const gridKey = pool[Math.floor(Math.random() * pool.length)]
-            const color = colors[Math.floor(Math.random() * colors.length)]
+            const gridKey = randomItem(pool)
+            const color = randomItem(colors)
             deckStore.addObstruction({ gridKey, color, placedByPlayerId: playerId })
             placeObstructionMutation.mutate({ sessionId, playerId, gridKey, color })
           }
         }
       } else if (deckStore.obstructions.length > 0) {
-        const target = deckStore.obstructions[Math.floor(Math.random() * deckStore.obstructions.length)]
+        const target = randomItem(deckStore.obstructions)
         deckStore.removeObstruction(target.gridKey)
         removeObstructionMutation.mutate({ sessionId, gridKey: target.gridKey })
       }
@@ -656,8 +620,8 @@ export default function BotTurnPlayer() {
       return
     }
 
-    const dice1 = Math.floor(Math.random() * 6) + 1
-    const dice2 = Math.floor(Math.random() * 6) + 1
+    const dice1 = rollDie()
+    const dice2 = rollDie()
     const total = dice1 + dice2
 
     setPendingServerUpdate(true)
@@ -689,6 +653,62 @@ export default function BotTurnPlayer() {
       })
     })
   }
+
+  const startBotPick = useEffectEvent(() => {
+    playBotPick()
+  })
+
+  const cancelTurnTimers = useEffectEvent(() => {
+    clearTurnTimers()
+  })
+
+  const startBotTurn = useEffectEvent((botName: string, resuming: boolean) => {
+    scheduleForBot(botName, 900, () => {
+      if (resuming) {
+        resumeBotMove(botName)
+      } else {
+        playBotTurn(botName)
+      }
+    })
+  })
+
+  useEffect(() => {
+    return () => {
+      clearTurnTimers()
+      activeBotRef.current = null
+      if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isBotNeedingPick || !sessionId || !playerId) return
+
+    if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
+
+    pickTimerRef.current = setTimeout(() => {
+      startBotPick()
+    }, 1200)
+
+    return () => {
+      if (pickTimerRef.current) clearTimeout(pickTimerRef.current)
+    }
+  }, [isBotNeedingPick, pickingPlayerIndex, sessionId, playerId])
+
+  useEffect(() => {
+    const activeBot = activeBotRef.current
+    if (activeBot && (activeBot !== currentPlayerName || phase !== "playing")) {
+      cancelTurnTimers()
+      activeBotRef.current = null
+    }
+
+    if ((!isBotNeedingRoll && !isBotNeedingMove) || !sessionId || !playerId || !currentPlayerName) return
+    if (activeBotRef.current === currentPlayerName) return
+
+    const botName = currentPlayerName
+    const resuming = !!isBotNeedingMove
+    activeBotRef.current = botName
+    startBotTurn(botName, resuming)
+  }, [isBotNeedingRoll, isBotNeedingMove, currentPlayerName, phase, sessionId, playerId])
 
   return null
 }

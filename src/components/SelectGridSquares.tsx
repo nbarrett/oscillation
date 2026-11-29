@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import { trpc } from "@/lib/trpc/client";
@@ -287,7 +287,7 @@ export default function SelectGridSquares() {
     setSelectedGridSquares(grids);
   }
 
-  const computeAndSetPaths = useCallback(() => {
+  const computeAndSetPaths = useEffectEvent(() => {
     if (!map || !showPreviewPaths) {
       clearPreviewPolygons();
       clearEndpointPolygons();
@@ -444,11 +444,11 @@ export default function SelectGridSquares() {
     if (paths.length > 0) {
       drawPreviewPaths(paths, 0);
     }
-  }, [map, gameTurnState, diceResult, playerStartGridKey, movementPath.length, showPreviewPaths, requestPreviewRecompute]);
+  });
 
   useEffect(() => {
     computeAndSetPaths();
-  }, [computeAndSetPaths]);
+  }, [map, gameTurnState, diceResult, playerStartGridKey, movementPath.length, showPreviewPaths, requestPreviewRecompute]);
 
   useEffect(() => {
     const unsub = onRoadDataReady(() => {
@@ -476,9 +476,9 @@ export default function SelectGridSquares() {
       computeAndSetPaths();
     });
     return unsub;
-  }, [computeAndSetPaths]);
+  }, []);
 
-  useEffect(() => {
+  const followMovementPath = useEffectEvent(() => {
     let prevLen = useGameStore.getState().movementPath.length;
     const unsub = useGameStore.subscribe((state) => {
       const newLen = state.movementPath.length;
@@ -494,18 +494,24 @@ export default function SelectGridSquares() {
       prevLen = newLen;
     });
     return unsub;
-  }, []);
+  });
 
-  useEffect(() => {
+  useEffect(() => followMovementPath(), []);
+
+  const redrawSelectedPreview = useEffectEvent(() => {
     if (previewPathIndex === prevIndexRef.current) return;
     prevIndexRef.current = previewPathIndex;
 
     if (previewPaths.length === 0 || movementPath.length > 0) return;
 
     drawPreviewPaths(previewPaths, previewPathIndex);
-  }, [previewPathIndex, previewPaths, movementPath.length]);
+  });
 
   useEffect(() => {
+    redrawSelectedPreview();
+  }, [previewPathIndex, previewPaths, movementPath.length]);
+
+  const bindPreviewKeys = useEffectEvent(() => {
     if (gameTurnState !== GameTurnState.DICE_ROLLED || movementPath.length > 0) return;
     if (previewPaths.length === 0) return;
 
@@ -535,9 +541,11 @@ export default function SelectGridSquares() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [gameTurnState, movementPath.length, previewPaths.length]);
+  });
 
-  useEffect(() => {
+  useEffect(() => bindPreviewKeys(), [gameTurnState, movementPath.length, previewPaths.length]);
+
+  const registerGridClickHandler = useEffectEvent(() => {
     const handler = (lat: number, lng: number) => {
       if (!map) return;
 
@@ -693,9 +701,11 @@ export default function SelectGridSquares() {
     return () => {
       (window as unknown as Record<string, unknown>).__oscGridClickHandler = null;
     };
-  }, [map]);
+  });
 
-  useEffect(() => {
+  useEffect(() => registerGridClickHandler(), [map]);
+
+  const clearGridOnRequest = useEffectEvent(() => {
     if (gridClearRequest > 0) {
       map.eachLayer((layer) => {
         if (oscType(layer) && !isRemotePreviewPolygon(layer)) {
@@ -707,26 +717,38 @@ export default function SelectGridSquares() {
       useGameStore.getState().setPreviewPaths([]);
       setTimeout(() => computeAndSetPaths(), 50);
     }
-  }, [gridClearRequest, map, setSelectedGridSquares, setMovementPath]);
+  });
 
   useEffect(() => {
+    clearGridOnRequest();
+  }, [gridClearRequest, map, setSelectedGridSquares, setMovementPath]);
+
+  const syncRemotePreview = useEffectEvent(() => {
     if (remotePreviewPath && remotePreviewPath.length > 0) {
       drawRemotePreviewPath(remotePreviewPath);
     } else {
       clearRemotePreviewPolygons();
     }
-  }, [remotePreviewPath]);
+  });
 
   useEffect(() => {
+    syncRemotePreview();
+  }, [remotePreviewPath]);
+
+  const syncCardDestinations = useEffectEvent(() => {
     if (cardDestinationKeys.length > 0) {
       drawCardDestinations(cardDestinationKeys);
     } else {
       clearCardDestinationPolygons();
     }
+  });
+
+  useEffect(() => {
+    syncCardDestinations();
   }, [cardDestinationKeys]);
 
   const broadcastDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
+  const broadcastPreviewPath = useEffectEvent(() => {
     if (!sessionId) return;
     const currentPath = previewPaths[previewPathIndex] ?? null;
     if (broadcastDebounceRef.current) clearTimeout(broadcastDebounceRef.current);
@@ -736,7 +758,9 @@ export default function SelectGridSquares() {
     return () => {
       if (broadcastDebounceRef.current) clearTimeout(broadcastDebounceRef.current);
     };
-  }, [previewPaths, previewPathIndex, sessionId]);
+  });
+
+  useEffect(() => broadcastPreviewPath(), [previewPaths, previewPathIndex, sessionId]);
 
   return null;
 }

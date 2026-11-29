@@ -49,7 +49,7 @@ export default function AdminPage() {
 
   const utils = trpc.useUtils()
 
-  const { data: sessions, isLoading: sessionsLoading } = trpc.admin.getAllSessions.useQuery()
+  const { data: sessions, isLoading: sessionsLoading, dataUpdatedAt: sessionsFetchedAt } = trpc.admin.getAllSessions.useQuery()
   const { data: users, isLoading: usersLoading } = trpc.admin.getAllUsers.useQuery()
   const { data: settings } = trpc.admin.getSettings.useQuery()
 
@@ -101,7 +101,7 @@ export default function AdminPage() {
   }
 
   const staleLobbyCount = sessions?.filter(
-    (s) => s.phase === "lobby" && Date.now() - new Date(s.updatedAt).getTime() > 60 * 60 * 1000
+    (s) => s.phase === "lobby" && sessionsFetchedAt - new Date(s.updatedAt).getTime() > 60 * 60 * 1000
   ).length ?? 0
 
   if (status === "loading") {
@@ -269,7 +269,7 @@ export default function AdminPage() {
                     </TableHeader>
                     <TableBody>
                       {sessions?.map((s) => {
-                        const isStale = s.phase === "lobby" && Date.now() - new Date(s.updatedAt).getTime() > 60 * 60 * 1000
+                        const isStale = s.phase === "lobby" && sessionsFetchedAt - new Date(s.updatedAt).getTime() > 60 * 60 * 1000
                         return (
                           <TableRow key={s.id} className={isStale ? "bg-destructive/5" : ""}>
                             <TableCell className="font-mono font-bold">{s.code}</TableCell>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { Dices, CheckCircle2, LocateFixed, ChevronLeft, ChevronRight } from "lucide-react"
 import { GameTurnState, useCurrentPlayer, useGameStore } from "@/stores/game-store"
 import { gridKeyToLatLng, latLngToGridKey, railwayStations } from "@/lib/road-data"
@@ -84,21 +84,21 @@ export default function DiceRoller() {
 
   const [localRolling, setRolling] = useState(false)
   const isRolling = localRolling || storeDiceRolling
-  const [hasRolled, setHasRolled] = useState(diceValues !== null)
+  const [hasRolled, setHasRolled] = useState(diceValues !== null || storeDiceRolling)
   const [dice1Value, setDice1Value] = useState(diceValues?.[0] ?? 1)
   const [dice2Value, setDice2Value] = useState(diceValues?.[1] ?? 1)
+  const [syncedDice, setSyncedDice] = useState({ diceValues, storeDiceRolling })
 
-  useEffect(() => {
+  if (syncedDice.diceValues !== diceValues || syncedDice.storeDiceRolling !== storeDiceRolling) {
+    setSyncedDice({ diceValues, storeDiceRolling })
     if (diceValues) {
       setDice1Value(diceValues[0])
       setDice2Value(diceValues[1])
       setHasRolled(true)
-    } else if (storeDiceRolling) {
-      setHasRolled(true)
     } else {
-      setHasRolled(false)
+      setHasRolled(storeDiceRolling)
     }
-  }, [diceValues, storeDiceRolling])
+  }
   const [drawnCard, setDrawnCard] = useState<{ title: string; body: string; type: string } | null>(null)
   const [pendingTokenCollection, setPendingTokenCollection] = useState<TokenCollection | null>(null)
   const [processingDeckDraws, setProcessingDeckDraws] = useState(false)
@@ -152,14 +152,18 @@ export default function DiceRoller() {
   const drawDeckCardMutation = trpc.game.drawDeckCard.useMutation()
   const updatePositionMutation = trpc.game.updatePosition.useMutation()
 
-  useEffect(() => {
+  const onPendingEndTurn = useEffectEvent(() => {
     if (pendingEndTurn && isMyTurn && gameTurnState === GameTurnState.DICE_ROLLED) {
       setPendingEndTurn(false)
       handleEndTurnClick()
     }
-  }, [pendingEndTurn])
+  })
 
   useEffect(() => {
+    onPendingEndTurn()
+  }, [pendingEndTurn])
+
+  const onTurnOrCardChange = useEffectEvent(() => {
     if (!isMyTurn) {
       if (drawnCard) setDrawnCard(null)
       if (processingDeckDraws) setProcessingDeckDraws(false)
@@ -175,15 +179,23 @@ export default function DiceRoller() {
       setProcessingDeckDraws(true)
       requestDeckDraw(cardTrigger.type)
     }
-  }, [isMyTurn, cardTrigger, processingDeckDraws, drawnDeckCard])
+  })
 
   useEffect(() => {
+    queueMicrotask(onTurnOrCardChange)
+  }, [isMyTurn, cardTrigger, processingDeckDraws, drawnDeckCard])
+
+  const resumePendingFinish = useEffectEvent(() => {
     if (!isMyTurn) return
     if (isPlacingObstruction || isRemovingObstruction) return
     const pending = pendingFinishRef.current
     if (!pending) return
     pendingFinishRef.current = null
     resolveAfterMove(pending.destination, pending.visitedPoiIds, pending.currentPath)
+  })
+
+  useEffect(() => {
+    resumePendingFinish()
   }, [isMyTurn, isPlacingObstruction, isRemovingObstruction])
 
   useEffect(() => {

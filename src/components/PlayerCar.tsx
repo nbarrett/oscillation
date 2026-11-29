@@ -118,11 +118,13 @@ export default function PlayerCar({ player }: PlayerCarProps) {
     }
   }, [active, gameTurnState])
 
-  useEffect(() => {
+  const [animatedRouteSource, setAnimatedRouteSource] = useState(player.completedRoute)
+  if (animatedRouteSource !== player.completedRoute) {
+    setAnimatedRouteSource(player.completedRoute)
     if (player.completedRoute && player.completedRoute.length >= 2) {
       setRouteAnim([...player.completedRoute])
     }
-  }, [player.completedRoute])
+  }
 
   useEffect(() => {
     if (!routeAnim || routeAnim.length < 2) return

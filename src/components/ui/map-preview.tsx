@@ -1,11 +1,14 @@
 "use client"
 
+import Image from "next/image"
 import { Gamepad2, Car } from "lucide-react"
 
 function MapImageBackground() {
   return (
     <div className="absolute inset-0">
-      <img
+      <Image
+        width={1200}
+        height={800}
         src="/map-preview.png"
         alt="OS Map"
         className="w-full h-full object-cover"
@@ -73,7 +76,7 @@ function BrandingOverlay() {
       <div className="flex items-center gap-4 mb-2">
         <a href="https://labs.os.uk" target="_blank" rel="noopener noreferrer" className="shrink-0">
           <div className="h-10 w-[80px] bg-white rounded p-1 shadow-md">
-            <img src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-full w-full object-contain" />
+            <Image width={120} height={40} src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-full w-full object-contain" />
           </div>
         </a>
         <div className="flex items-center gap-2">

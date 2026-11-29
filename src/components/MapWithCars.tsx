@@ -55,7 +55,7 @@ export default function MapWithCars() {
   const { startingPosition } = useRouteStore(useShallow((s) => ({ startingPosition: s.startingPosition })));
 
   const [map, setMap] = useState<L.Map | null>(null);
-  const [britishNationalGridCRS, setBritishNationalGridCRS] = useState<L.Proj.CRS | null>(null);
+  const [britishNationalGridCRS] = useState<L.Proj.CRS | null>(createBritishNationalGridCRS);
   const fittedSessionRef = useRef<string | null>(null);
 
   const mapLayerAttributes = MapLayers[mapLayer];
@@ -68,13 +68,6 @@ export default function MapWithCars() {
   const canRender = mapLayerAttributes && startingPosition && (!usesBritishNationalGrid || britishNationalGridCRS);
   const playerToZoom = players.find((p) => p.name === playerZoomRequest);
   const mapKey = `map-${usesBritishNationalGrid ? "27700" : "3857"}`;
-
-  useEffect(() => {
-    const crs = createBritishNationalGridCRS();
-    if (crs) {
-      setBritishNationalGridCRS(crs);
-    }
-  }, []);
 
   
   useEffect(() => {

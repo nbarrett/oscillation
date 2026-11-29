@@ -62,8 +62,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
 
 export default function ClickPositionMarker() {
   const { mapClickPosition, players } = useGameStore(useShallow((s) => ({ mapClickPosition: s.mapClickPosition, players: s.players })))
-  const [locationName, setLocationName] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const [geocoded, setGeocoded] = useState<{ key: string; name: string } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editableName, setEditableName] = useState("")
 
@@ -80,22 +79,22 @@ export default function ClickPositionMarker() {
     },
   })
 
+  const clickLat = mapClickPosition?.latLng?.lat ?? null
+  const clickLng = mapClickPosition?.latLng?.lng ?? null
+  const clickKey = clickLat === null || clickLng === null ? null : `${clickLat},${clickLng}`
+  const locationName = geocoded && geocoded.key === clickKey ? geocoded.name : null
+  const isLoading = clickKey !== null && locationName === null
+
   useEffect(() => {
-    if (mapClickPosition?.latLng) {
-      setIsLoading(true)
-      setLocationName(null)
-      reverseGeocode(mapClickPosition.latLng.lat, mapClickPosition.latLng.lng)
-        .then((name) => {
-          setLocationName(name)
-          setIsLoading(false)
-        })
-        .catch((error) => {
-          log.error("Failed to reverse geocode:", error)
-          setLocationName("Unknown Location")
-          setIsLoading(false)
-        })
-    }
-  }, [mapClickPosition?.latLng?.lat, mapClickPosition?.latLng?.lng])
+    if (clickLat === null || clickLng === null) return
+    const key = `${clickLat},${clickLng}`
+    reverseGeocode(clickLat, clickLng)
+      .then((name) => setGeocoded({ key, name }))
+      .catch((error) => {
+        log.error("Failed to reverse geocode:", error)
+        setGeocoded({ key, name: "Unknown Location" })
+      })
+  }, [clickLat, clickLng])
 
   function handleAddStartingPoint(e: React.MouseEvent) {
     e.stopPropagation()

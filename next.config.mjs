@@ -7,6 +7,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const nextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  images: {
+    unoptimized: true,
+  },
   outputFileTracingRoot: __dirname,
   transpilePackages: ["leaflet", "react-leaflet", "proj4leaflet"],
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],

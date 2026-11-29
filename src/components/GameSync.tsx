@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 import { trpc } from "@/lib/trpc/client"
 import { useGameStore, GameTurnState, type Player, type GamePhase, type ActivityEntry } from "@/stores/game-store"
 import { useNotificationStore } from "@/stores/notification-store"
@@ -59,7 +59,7 @@ export default function GameSync() {
     }
   }, [isFetched, gameState, sessionId, leaveSession])
 
-  useEffect(() => {
+  const applyGameState = useEffectEvent(() => {
     if (gameState) {
       const updatedAt = new Date(gameState.updatedAt).getTime()
       const newest = newestUpdateRef.current
@@ -287,7 +287,11 @@ export default function GameSync() {
         setRemotePreviewPath(null)
       }
     }
-  }, [gameState, playerId, addNotification, setPlayers, setCurrentPlayer, setDiceResult, setGameTurnState, setLocalPlayerName, setAreaSize, setGameBounds, setPhase, setCreatorPlayerId, setSelectedPois, setPoiCandidates, setWinnerName, initDecks, setObstructions, setMissedTurns, setTokenInventory, setActivityLog, setRemotePreviewPath, setStartPosition])
+  })
+
+  useEffect(() => {
+    applyGameState()
+  }, [gameState, playerId])
 
   return null
 }

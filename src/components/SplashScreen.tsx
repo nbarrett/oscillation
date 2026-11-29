@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import Image from "next/image"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
 import { Gamepad2, Play } from "lucide-react"
@@ -84,17 +85,21 @@ function pointAlong(points: LatLng[], lengths: number[], fraction: number): LatL
   return points[points.length - 1]!
 }
 
+const REDUCED_MOTION_QUERIES = ["(pointer: coarse)", "(prefers-reduced-motion: reduce)"]
+
+function subscribeReducedMotion(onChange: () => void) {
+  const lists = REDUCED_MOTION_QUERIES.map((query) => window.matchMedia(query))
+  lists.forEach((list) => list.addEventListener("change", onChange))
+  return () => lists.forEach((list) => list.removeEventListener("change", onChange))
+}
+
+function reducedMotionSnapshot() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  return REDUCED_MOTION_QUERIES.some((query) => window.matchMedia(query).matches) || Boolean(connection?.saveData)
+}
+
 function useReducedMotion() {
-  const [reduced, setReduced] = useState(false)
-
-  useEffect(() => {
-    const coarse = window.matchMedia("(pointer: coarse)").matches
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-    setReduced(coarse || prefersReduced || Boolean(connection?.saveData))
-  }, [])
-
-  return reduced
+  return useSyncExternalStore(subscribeReducedMotion, reducedMotionSnapshot, () => false)
 }
 
 function SplashMap({ apiKey, animate }: { apiKey: string; animate: boolean }) {
@@ -213,7 +218,7 @@ export default function SplashScreen({ onStart }: SplashScreenProps) {
           <div className="flex h-14 items-center justify-between px-4">
             <div className="flex items-center gap-3">
               <a href="https://labs.os.uk" target="_blank" rel="noopener noreferrer" className="shrink-0">
-                <img src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-8 w-auto" />
+                <Image width={96} height={32} src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-8 w-auto" />
               </a>
               <div className="flex items-center gap-2">
                 <Gamepad2 className="h-6 w-6 text-primary" />
@@ -229,7 +234,7 @@ export default function SplashScreen({ onStart }: SplashScreenProps) {
             <div className="flex flex-col gap-5 p-6 sm:p-8">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-20 rounded bg-white p-1 shadow-md">
-                  <img src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-full w-full object-contain" />
+                  <Image width={120} height={40} src="https://labs.os.uk/static/media/os-logo.svg" alt="Ordnance Survey" className="h-full w-full object-contain" />
                 </div>
                 <div className="flex items-center gap-2">
                   <Gamepad2 className="h-9 w-9 text-primary" />

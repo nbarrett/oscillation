@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useGameStore, useCurrentPlayer } from "@/stores/game-store"
 import { carImageForStyle } from "@/stores/car-store"
 import { cn } from "@/lib/cn"
@@ -53,7 +54,9 @@ export default function PlayerPositions() {
             )}
             onClick={() => handlePlayerClick(player.name)}
           >
-            <img
+            <Image
+              width={32}
+              height={20}
               src={carImageForStyle(player.iconType)}
               alt="car"
               className="h-5 w-8 object-contain"

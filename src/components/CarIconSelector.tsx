@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useCarStore, CAR_ICON_OPTIONS, CAR_SIZE_MIN, CAR_SIZE_MAX, type CarStyle } from "@/stores/car-store"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
@@ -33,7 +34,9 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
                           : "border-muted bg-background hover:border-muted-foreground/30 hover:scale-110"
                     )}
                   >
-                    <img
+                    <Image
+                      width={64}
+                      height={40}
                       src={option.image}
                       alt={option.label}
                       className="w-full h-full object-contain"
@@ -61,11 +64,13 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
             className="flex items-center justify-center shrink-0"
             style={{ width: "120px", height: "80px" }}
           >
-            <img
+            <Image
+              width={carSize}
+              height={carSize}
               src={CAR_ICON_OPTIONS.find((o) => o.style === preferredCar)?.image ?? CAR_ICON_OPTIONS[0].image}
               alt="Car preview"
               className="object-contain"
-              style={{ width: `${carSize}px` }}
+              style={{ width: `${carSize}px`, height: "auto" }}
             />
           </div>
         </div>

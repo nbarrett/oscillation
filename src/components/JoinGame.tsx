@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useSession, signIn } from "next-auth/react"
 import { Users, Plus, LogIn, Check, Loader2, UserPlus, ChevronLeft, ChevronRight, X, Shuffle, Search } from "lucide-react"
 import { trpc } from "@/lib/trpc/client"
@@ -213,26 +213,29 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
     setError(null)
   }
 
-  useEffect(() => {
+  const restoreSavedNickname = useEffectEvent(() => {
     const savedNickname = localStorage.getItem("oscillation-last-nickname")
     if (savedNickname && !loginNickname) {
       setLoginNickname(savedNickname)
     }
+  })
+
+  useEffect(() => {
+    queueMicrotask(restoreSavedNickname)
   }, [])
 
-  useEffect(() => {
-    if (locations?.length && !selectedLocationId) {
-      setSelectedLocationId(locations[0].id)
-    }
-  }, [locations, selectedLocationId])
+  if (locations?.length && !selectedLocationId) {
+    setSelectedLocationId(locations[0].id)
+  }
 
-  useEffect(() => {
-    if (session?.user?.nickname && !playerName) {
-      setPlayerName(session.user.nickname)
-    }
-  }, [session?.user?.nickname, playerName])
+  if (session?.user?.nickname && !playerName) {
+    setPlayerName(session.user.nickname)
+  }
 
-  const joinGameTakenCars = availableGames?.find(g => g.code === joinCode)?.takenCars ?? []
+  const joinGameTakenCars = useMemo(
+    () => availableGames?.find(g => g.code === joinCode)?.takenCars ?? [],
+    [availableGames, joinCode],
+  )
   useEffect(() => {
     if (mode === "join" && joinGameTakenCars.includes(preferredCar)) {
       const free = CAR_ICON_OPTIONS.find(o => !joinGameTakenCars.includes(o.style))

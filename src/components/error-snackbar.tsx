@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { X, AlertCircle, Trash2, ChevronDown, Copy, ClipboardCheck } from "lucide-react"
 import { useErrorStore, type ErrorItem } from "@/stores/error-store"
 import { cn } from "@/lib/cn"
@@ -61,28 +61,33 @@ export function ErrorSnackbar() {
   const latestUndismissed = errors.filter((e) => !e.dismissed).at(-1) ?? null
   const errorCount = errors.length
 
+  const latestUndismissedId = latestUndismissed?.id ?? null
+
   useEffect(() => {
-    if (!latestUndismissed) return
+    if (latestUndismissedId === null) return
 
     if (timerRef.current) clearTimeout(timerRef.current)
 
     timerRef.current = setTimeout(() => {
-      dismissError(latestUndismissed.id)
+      dismissError(latestUndismissedId)
     }, AUTO_DISMISS_MS)
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [latestUndismissed?.id, dismissError])
+  }, [latestUndismissedId, dismissError])
 
-  useEffect(() => {
+  const pruneHistory = useEffectEvent(() => {
     if (errors.length > MAX_HISTORY) {
-      const excess = errors.slice(0, errors.length - MAX_HISTORY)
-      for (const e of excess) {
+      for (const e of errors.slice(0, errors.length - MAX_HISTORY)) {
         removeError(e.id)
       }
     }
-  }, [errors.length, removeError])
+  })
+
+  useEffect(() => {
+    pruneHistory()
+  }, [errors.length])
 
   if (errorCount === 0 && !latestUndismissed) return null
 

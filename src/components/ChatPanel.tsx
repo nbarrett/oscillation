@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState, useCallback } from "react"
+import Image from "next/image"
+import { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { MessageCircle, X, Send, Pencil, Image as ImageIcon } from "lucide-react"
 import { trpc } from "@/lib/trpc/client"
 import { useGameStore } from "@/stores/game-store"
@@ -37,7 +38,7 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
   const [text, setText] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [emojiResults, setEmojiResults] = useState<Array<{ code: string; emoji: string }>>([])
+  const [dismissedShortcode, setDismissedShortcode] = useState<string | null>(null)
   const [emojiIndex, setEmojiIndex] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -59,7 +60,7 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
     if (data && data.length > 0) {
       addMessages(data)
     }
-  }, [data])
+  }, [data, addMessages])
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -76,16 +77,11 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
     }
   }, [isOpen])
 
-  useEffect(() => {
-    const query = activeShortcode(text)
-    if (query) {
-      const results = searchEmoji(query)
-      setEmojiResults(results)
-      setEmojiIndex(0)
-    } else {
-      setEmojiResults([])
-    }
-  }, [text])
+  const shortcodeQuery = activeShortcode(text)
+  const emojiResults = useMemo(
+    () => (shortcodeQuery && shortcodeQuery !== dismissedShortcode ? searchEmoji(shortcodeQuery) : []),
+    [shortcodeQuery, dismissedShortcode]
+  )
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -115,7 +111,6 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
   function completeEmoji(emoji: string) {
     const before = text.replace(/:([a-z0-9_+-]{2,})$/, "")
     setText(before + emoji)
-    setEmojiResults([])
     inputRef.current?.focus()
   }
 
@@ -167,7 +162,7 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
       }
       if (e.key === "Escape") {
         e.preventDefault()
-        setEmojiResults([])
+        setDismissedShortcode(shortcodeQuery)
         return
       }
     }
@@ -263,7 +258,9 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
             const isMe = msg.playerName === localPlayerName
             return (
               <div key={msg.id} className={cn("flex gap-2", isMe && "flex-row-reverse")}>
-                <img
+                <Image
+                  width={32}
+                  height={20}
                   src={carImageForStyle(msg.playerIconType)}
                   alt=""
                   className="h-5 w-8 object-contain shrink-0 mt-1"
@@ -281,7 +278,11 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
                     {msg.playerName}
                   </div>
                   {msg.imageUrl && (
-                    <img
+                    <Image
+                      width={0}
+                      height={0}
+                      sizes="100vw"
+                      style={{ width: "auto", height: "auto" }}
                       src={msg.imageUrl}
                       alt=""
                       className="max-w-full rounded mb-1 cursor-pointer"
@@ -343,7 +344,10 @@ export default function ChatPanel({ isOpen, onClose, width, onWidthChange }: Cha
             <Input
               ref={inputRef}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                setEmojiIndex(0)
+              }}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               placeholder={editingId ? "Edit message..." : "Type a message... (:emoji:)"}

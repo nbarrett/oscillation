@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 import packageJson from "../../package.json"
@@ -142,7 +143,7 @@ export default function GamePage() {
   const isDesktop = useMediaQuery("(min-width: 768px)")
   const [cardsOpen, setCardsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [showVictory, setShowVictory] = useState(false)
+  const [dismissedVictoryKey, setDismissedVictoryKey] = useState<string | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatWidth, setChatWidth] = useState(320)
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
@@ -177,11 +178,8 @@ export default function GamePage() {
     }
   }, [tokenData, setAccessToken])
 
-  useEffect(() => {
-    if (phase === "ended" && winnerName) {
-      setShowVictory(true)
-    }
-  }, [phase, winnerName])
+  const victoryKey = phase === "ended" && winnerName ? `${sessionId}:${winnerName}` : null
+  const showVictory = victoryKey !== null && victoryKey !== dismissedVictoryKey
 
   function handleLeaveGame() {
     if (sessionId && playerId) {
@@ -198,7 +196,7 @@ export default function GamePage() {
   }
 
   function handleVictoryClose() {
-    setShowVictory(false)
+    setDismissedVictoryKey(victoryKey)
     handleLeaveGame()
   }
 
@@ -225,7 +223,9 @@ export default function GamePage() {
               className="shrink-0"
             >
               <div className="relative h-8 w-[80px] bg-white rounded p-0.5">
-                <img
+                <Image
+                  width={120}
+                  height={40}
                   src="https://labs.os.uk/static/media/os-logo.svg"
                   alt="Ordnance Survey"
                   className="h-full w-full object-contain"
@@ -512,7 +512,7 @@ export default function GamePage() {
           />
         )}
 
-        <Dialog open={showVictory} onOpenChange={setShowVictory}>
+        <Dialog open={showVictory} onOpenChange={(isOpen) => { if (!isOpen) setDismissedVictoryKey(victoryKey) }}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-2xl">
@@ -526,7 +526,9 @@ export default function GamePage() {
             <div className="text-center space-y-4 py-4">
               {winningPlayer && (
                 <div className="flex flex-col items-center gap-3">
-                  <img
+                  <Image
+                    width={112}
+                    height={64}
                     src={carImageForStyle(winningPlayer.iconType)}
                     alt="winner car"
                     className="h-16 w-28 object-contain"

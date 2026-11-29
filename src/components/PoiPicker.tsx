@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState, useRef } from "react"
+import Image from "next/image"
+import { useEffect, useEffectEvent, useMemo, useState, useRef } from "react"
 import { Check, LocateFixed } from "lucide-react"
 import { useCurrentPlayer, useGameStore } from "@/stores/game-store"
 import { POI_CATEGORIES, POI_CATEGORY_LABELS, type PoiCategory } from "@/lib/poi-categories"
@@ -55,20 +56,25 @@ export default function PoiPicker() {
   const [celebration, setCelebration] = useState<{ placed: string; next: string | null } | null>(null)
   const prevPickedCountRef = useRef(pickedCategories.size)
 
-  useEffect(() => {
+  const announcePick = useEffectEvent(() => {
     if (pickedCategories.size > prevPickedCountRef.current) {
       const lastPicked = [...pickedCategories].pop()
       const placedLabel = POI_CATEGORY_LABELS[lastPicked as PoiCategory]?.replace(/s$/, "")
       const nextCategory = firstUnpickedCategory(pickedCategories)
       const nextLabel = nextCategory ? POI_CATEGORY_LABELS[nextCategory]?.replace(/s$/, "") : null
       setCelebration({ placed: placedLabel ?? "Staging Post", next: nextLabel })
-      const timer = setTimeout(() => setCelebration(null), 2000)
       prevPickedCountRef.current = pickedCategories.size
-      return () => clearTimeout(timer)
+      return true
     }
     prevPickedCountRef.current = pickedCategories.size
-  }, [pickedCategories.size])
+    return false
+  })
 
+  useEffect(() => {
+    if (!announcePick()) return
+    const timer = setTimeout(() => setCelebration(null), 2000)
+    return () => clearTimeout(timer)
+  }, [pickedCategories.size])
   const categoryIcons: Record<string, string> = useMemo(() => ({
     pub: styledSvg(resolveIcon(PUB_ICON_OPTIONS, pubIconStyle, iconDetailMode), POI_COLOURS.pub, 28),
     spire: styledSvg(resolveIcon(SPIRE_ICON_OPTIONS, spireIconStyle, iconDetailMode), POI_COLOURS.spire, 28),
@@ -77,11 +83,14 @@ export default function PoiPicker() {
     school: styledSvg(resolveIcon(SCHOOL_ICON_OPTIONS, schoolIconStyle, iconDetailMode), POI_COLOURS.school, 28),
   }), [iconDetailMode, pubIconStyle, spireIconStyle, towerIconStyle, phoneIconStyle, schoolIconStyle])
 
-  useEffect(() => {
+  const advancePickingCategory = useEffectEvent(() => {
     if (activePickingCategory && pickedCategories.has(activePickingCategory)) {
-      const next = firstUnpickedCategory(pickedCategories)
-      setActivePickingCategory(next)
+      setActivePickingCategory(firstUnpickedCategory(pickedCategories))
     }
+  })
+
+  useEffect(() => {
+    advancePickingCategory()
   }, [selectedPois])
 
   return (
@@ -127,7 +136,9 @@ export default function PoiPicker() {
                       className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs border bg-card hover:bg-muted/50"
                       onClick={() => setPlayerZoomRequest(p.name)}
                     >
-                      <img
+                      <Image
+                        width={24}
+                        height={16}
                         src={carImageForStyle(p.iconType)}
                         alt="car"
                         className="h-4 w-6 object-contain"

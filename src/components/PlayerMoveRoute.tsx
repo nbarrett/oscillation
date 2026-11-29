@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Polyline } from "react-leaflet";
 import { useGameStore, Player } from "@/stores/game-store";
 import { roadPathThroughGrids, latLngToGridKey } from "@/lib/road-data";
@@ -12,30 +12,26 @@ interface PlayerMoveRouteProps {
 }
 
 export default function PlayerMoveRoute({ player }: PlayerMoveRouteProps) {
-  const [positions, setPositions] = useState<LatLngTuple[]>([]);
+  const route = player.completedRoute && player.completedRoute.length >= 2 ? player.completedRoute : null;
+  const [shownRoute, setShownRoute] = useState(route);
+  if (route && route !== shownRoute) {
+    setShownRoute(route);
+  }
+
+  const positions = useMemo<LatLngTuple[]>(() => {
+    if (!shownRoute) return [];
+    const startPos: [number, number] = shownRoute[0];
+    const gridKeys = shownRoute.slice(1).map(([lat, lng]) => latLngToGridKey(lat, lng));
+    const fullPath = roadPathThroughGrids(startPos, gridKeys).map(([lat, lng]) => [lat, lng] as LatLngTuple);
+    log.debug("PlayerMoveRoute: showing", fullPath.length, "road points for player:", player.name);
+    return fullPath;
+  }, [shownRoute, player.name]);
 
   useEffect(() => {
-    if (player.completedRoute && player.completedRoute.length >= 2) {
-      const startPos: [number, number] = player.completedRoute[0];
-      const gridKeys = player.completedRoute.slice(1).map(
-        ([lat, lng]) => latLngToGridKey(lat, lng)
-      );
-      const roadPoints = roadPathThroughGrids(startPos, gridKeys);
-      const fullPath: LatLngTuple[] = roadPoints.map(
-        ([lat, lng]) => [lat, lng] as LatLngTuple
-      );
-
-      log.debug("PlayerMoveRoute: showing", fullPath.length, "road points for player:", player.name);
-      setPositions(fullPath);
-    }
-  }, [player.completedRoute, player.name]);
-
-  useEffect(() => {
-    if (positions.length > 0 && !player.completedRoute) {
-      const timer = setTimeout(() => setPositions([]), 4000);
-      return () => clearTimeout(timer);
-    }
-  }, [positions.length > 0, player.completedRoute]);
+    if (route || !shownRoute) return;
+    const timer = setTimeout(() => setShownRoute(null), 4000);
+    return () => clearTimeout(timer);
+  }, [route, shownRoute]);
 
   return (
     <Polyline

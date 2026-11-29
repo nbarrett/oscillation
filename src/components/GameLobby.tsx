@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useState } from "react"
 
 import { Users, Copy, Check, Play, LogOut, Loader2, Crown, AlertTriangle, RotateCcw } from "lucide-react"
@@ -145,7 +146,9 @@ export default function GameLobby() {
                   key={player.name}
                   className="flex items-center gap-3 p-3 rounded-lg border bg-card"
                 >
-                  <img
+                  <Image
+                    width={40}
+                    height={24}
                     src={carImageForStyle(player.iconType)}
                     alt="car"
                     className="h-6 w-10 object-contain"

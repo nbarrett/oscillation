@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { MapPin, Loader2, Copy, Check } from "lucide-react"
 import { trpc } from "@/lib/trpc/client"
 import { useGameStore } from "@/stores/game-store"
@@ -71,25 +71,21 @@ export default function AddStartingPointDialog({ onSuccess }: AddStartingPointDi
 
   const currentPosition = mapClickPosition?.latLng || (mapCentre ? { lat: mapCentre[0], lng: mapCentre[1] } : null)
 
-  useEffect(() => {
-    if (open && currentPosition && !name) {
-      setIsLoadingName(true)
-      reverseGeocode(currentPosition.lat, currentPosition.lng)
-        .then((placeName) => {
-          setName(placeName)
-          setIsLoadingName(false)
-        })
-        .catch((error) => {
-          log.error("Failed to reverse geocode:", error)
-          setName("")
-          setIsLoadingName(false)
-        })
-    }
-  }, [open, currentPosition])
-
   function handleOpen() {
     setName("")
     setOpen(true)
+    if (!currentPosition) return
+    setIsLoadingName(true)
+    reverseGeocode(currentPosition.lat, currentPosition.lng)
+      .then((placeName) => {
+        setName(placeName)
+        setIsLoadingName(false)
+      })
+      .catch((error) => {
+        log.error("Failed to reverse geocode:", error)
+        setName("")
+        setIsLoadingName(false)
+      })
   }
 
   function handleSave() {

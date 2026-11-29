@@ -31,17 +31,19 @@ const markerData: Array<{
   { label: "Nick", position: [0.3, 0.36, -0.2], color: "#222222" },
 ]
 
+function configureMapTexture(texture: THREE.Texture | THREE.Texture[]) {
+  for (const t of Array.isArray(texture) ? texture : [texture]) {
+    t.anisotropy = 8
+    t.colorSpace = THREE.SRGBColorSpace
+    t.needsUpdate = true
+  }
+}
+
 function BoardScene() {
   const group = useRef<THREE.Group>(null)
   const mapRef = useRef<THREE.Mesh>(null)
-  const texture = useTexture(MAP_IMAGE)
+  const texture = useTexture(MAP_IMAGE, configureMapTexture)
   const [settled, setSettled] = useState(false)
-
-  useEffect(() => {
-    texture.anisotropy = 8
-    texture.colorSpace = THREE.SRGBColorSpace
-    texture.needsUpdate = true
-  }, [texture])
 
   useEffect(() => {
     const id = window.setTimeout(() => setSettled(true), 2600)
