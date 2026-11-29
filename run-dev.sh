@@ -42,8 +42,10 @@ ensure_node() {
   load_nvm
 
   if command -v nvm >/dev/null 2>&1; then
+    set +u
     nvm install "$NODE_VERSION" >/dev/null
     nvm use "$NODE_VERSION" >/dev/null
+    set -u
     info "Using Node $(node -v) via nvm"
     return
   fi
