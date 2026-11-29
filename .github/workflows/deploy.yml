@@ -13,9 +13,10 @@ jobs:
   validate:
     name: Validate
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -46,13 +47,14 @@ jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     needs: validate
     concurrency:
       group: deploy
       cancel-in-progress: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Fly.io CLI
         uses: superfly/flyctl-actions/setup-flyctl@master
@@ -60,7 +62,7 @@ jobs:
       - name: Deploy to Fly.io
         run: |
           for i in 1 2 3; do
-            if flyctl deploy --remote-only --no-cache; then
+            if timeout 20m flyctl deploy --remote-only --no-cache --wait-timeout 5m --release-command-timeout 5m; then
               echo "Deploy succeeded"
               exit 0
             fi
