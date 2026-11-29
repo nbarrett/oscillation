@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MapContainer, TileLayer, ScaleControl } from "react-leaflet";
@@ -52,7 +52,12 @@ export default function MapWithCars() {
   const gameBounds = useGameStore((s) => s.gameBounds)
   const sessionId = useGameStore((s) => s.sessionId)
   const { accessToken, mapLayer, mappingProvider } = useMapStore(useShallow((s) => ({ accessToken: s.accessToken, mapLayer: s.mapLayer, mappingProvider: s.mappingProvider })));
-  const { startingPosition } = useRouteStore(useShallow((s) => ({ startingPosition: s.startingPosition })));
+  const gameStart = useGameStore((s) => s.startPosition)
+  const routeStart = useRouteStore((s) => s.startingPosition);
+  const startingPosition = useMemo(
+    () => (gameStart ? { lat: gameStart[0], lng: gameStart[1] } : routeStart),
+    [gameStart, routeStart]
+  );
 
   const [map, setMap] = useState<L.Map | null>(null);
   const [britishNationalGridCRS] = useState<L.Proj.CRS | null>(createBritishNationalGridCRS);

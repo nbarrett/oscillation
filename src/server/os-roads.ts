@@ -1,14 +1,21 @@
+import { gunzipSync, gzipSync } from "node:zlib";
+import { db } from "@/server/db";
 import { log } from "@/lib/utils";
 
 const WFS_URL = "https://api.os.uk/features/v1/wfs";
 const PAGE_SIZE = 100;
-const MAX_PAGES_PER_TILE = 40;
+const MAX_PAGES_PER_TILE = 60;
 const MAX_CONCURRENT_REQUESTS = 6;
+const REQUEST_INTERVAL_MS = 110;
 const REQUEST_TIMEOUT_MS = 15000;
 const REQUEST_RETRIES = 5;
+const RATE_LIMIT_RETRIES = 40;
+const RATE_LIMIT_PAUSE_MS = 5000;
+const RATE_LIMIT_MAX_PAUSE_MS = 30000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const TILE_LAT_DEGREES = 0.05;
-const TILE_LNG_DEGREES = 0.08;
+const DB_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DB_CACHE_RETRY_MS = 10 * 60 * 1000;
+const DB_CACHE_VERSION = "v1";
 const JUNCTION_LINK_METRES = 60;
 const JUNCTION_MERGE_METRES = 600;
 const JUNCTION_CELL_DEGREES = 0.002;
@@ -44,15 +51,17 @@ interface Layer {
   typeName: string;
   types: string[] | null;
   idOffset: number;
+  tileLat: number;
+  tileLng: number;
 }
 
 const ROAD_LAYERS: Layer[] = [
-  { typeName: "Zoomstack_RoadsNational", types: null, idOffset: 1_000_000_000 },
-  { typeName: "Zoomstack_RoadsRegional", types: null, idOffset: 2_000_000_000 },
-  { typeName: "Zoomstack_RoadsLocal", types: ["Minor"], idOffset: 3_000_000_000 },
+  { typeName: "Zoomstack_RoadsNational", types: null, idOffset: 1_000_000_000, tileLat: 0.25, tileLng: 0.4 },
+  { typeName: "Zoomstack_RoadsRegional", types: null, idOffset: 2_000_000_000, tileLat: 0.2, tileLng: 0.32 },
+  { typeName: "Zoomstack_RoadsLocal", types: ["Minor"], idOffset: 3_000_000_000, tileLat: 0.05, tileLng: 0.08 },
 ];
 
-const STATION_LAYER: Layer = { typeName: "Zoomstack_RailwayStations", types: null, idOffset: 4_000_000_000 };
+const STATION_LAYER: Layer = { typeName: "Zoomstack_RailwayStations", types: null, idOffset: 4_000_000_000, tileLat: 0.5, tileLng: 0.8 };
 
 const tileCache = new Map<string, { features: WfsFeature[]; timestamp: number }>();
 const tileInFlight = new Map<string, Promise<WfsFeature[]>>();
@@ -61,9 +70,30 @@ const areaInFlight = new Map<string, Promise<OsRoadData>>();
 
 let activeRequests = 0;
 const requestQueue: (() => void)[] = [];
+let nextRequestAt = 0;
+let pausedUntil = 0;
+let consecutiveRateLimits = 0;
+let requestsSent = 0;
+let dbCacheDisabledUntil = 0;
 
 export function osRoadsAvailable(): boolean {
   return Boolean(process.env.OS_MAPS_API_KEY);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForRateLimit(): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    const readyAt = Math.max(nextRequestAt, pausedUntil);
+    if (readyAt <= now) {
+      nextRequestAt = now + REQUEST_INTERVAL_MS;
+      return;
+    }
+    await sleep(readyAt - now);
+  }
 }
 
 async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {
@@ -72,11 +102,23 @@ async function withRequestSlot<T>(task: () => Promise<T>): Promise<T> {
   }
   activeRequests++;
   try {
+    await waitForRateLimit();
+    requestsSent++;
     return await task();
   } finally {
     activeRequests--;
     requestQueue.shift()?.();
   }
+}
+
+function pauseForRateLimit(retryAfter: string | null): number {
+  const retryAfterSeconds = retryAfter === null ? NaN : Number(retryAfter);
+  consecutiveRateLimits++;
+  const pauseMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+    ? Math.min(retryAfterSeconds * 1000, RATE_LIMIT_MAX_PAUSE_MS)
+    : Math.min(RATE_LIMIT_PAUSE_MS * consecutiveRateLimits, RATE_LIMIT_MAX_PAUSE_MS);
+  pausedUntil = Math.max(pausedUntil, Date.now() + pauseMs);
+  return pauseMs;
 }
 
 function filterXml(bounds: Bounds, types: string[] | null): string {
@@ -106,9 +148,7 @@ function trimFeature(feature: WfsFeature): WfsFeature {
 
 class NonRetryableError extends Error {}
 
-function retryDelayMs(attempt: number, retryAfter: string | null): number {
-  const retryAfterSeconds = retryAfter === null ? NaN : Number(retryAfter);
-  if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) return Math.min(retryAfterSeconds, 30) * 1000;
+function retryDelayMs(attempt: number): number {
   return Math.min(1000 * 2 ** attempt, 16000) + Math.floor(Math.random() * 500);
 }
 
@@ -125,26 +165,36 @@ async function fetchPage(layer: Layer, filter: string, startIndex: number, key: 
     filter,
     key,
   });
-  for (let attempt = 0; ; attempt++) {
+  let failures = 0;
+  let rateLimits = 0;
+  for (;;) {
     try {
       const response = await withRequestSlot(() =>
         fetch(`${WFS_URL}?${params.toString()}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
       );
       if (response.ok) {
         const data = await response.json() as { features?: WfsFeature[] };
+        consecutiveRateLimits = 0;
         return (data.features ?? []).map(trimFeature);
       }
-      const retryable = response.status === 429 || response.status >= 500;
-      if (!retryable || attempt >= REQUEST_RETRIES) {
+      if (response.status === 429) {
+        rateLimits++;
+        if (rateLimits > RATE_LIMIT_RETRIES) {
+          throw new NonRetryableError(`OS Features API ${layer.typeName} still rate limited after ${RATE_LIMIT_RETRIES} retries`);
+        }
+        const pauseMs = pauseForRateLimit(response.headers.get("retry-after"));
+        log.warn(`OS Features API ${layer.typeName} rate limited, pausing all requests for ${pauseMs}ms`);
+        continue;
+      }
+      if (response.status < 500 || failures >= REQUEST_RETRIES) {
         throw new NonRetryableError(`OS Features API ${layer.typeName} returned ${response.status}`);
       }
-      log.warn(`OS Features API ${layer.typeName} returned ${response.status}, retrying (attempt ${attempt + 1}/${REQUEST_RETRIES})`);
-      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, response.headers.get("retry-after"))));
-      continue;
+      log.warn(`OS Features API ${layer.typeName} returned ${response.status}, retrying (attempt ${failures + 1}/${REQUEST_RETRIES})`);
     } catch (error) {
-      if (error instanceof NonRetryableError || attempt >= REQUEST_RETRIES) throw error;
+      if (error instanceof NonRetryableError || failures >= REQUEST_RETRIES) throw error;
     }
-    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, null)));
+    await sleep(retryDelayMs(failures));
+    failures++;
   }
 }
 
@@ -160,27 +210,69 @@ async function fetchTile(layer: Layer, tile: Bounds, key: string): Promise<WfsFe
   return features;
 }
 
-function tilesFor(bounds: Bounds): Bounds[] {
+function tilesFor(layer: Layer, bounds: Bounds): Bounds[] {
   const tiles: Bounds[] = [];
-  const firstRow = Math.floor(bounds.south / TILE_LAT_DEGREES);
-  const lastRow = Math.floor(bounds.north / TILE_LAT_DEGREES);
-  const firstCol = Math.floor(bounds.west / TILE_LNG_DEGREES);
-  const lastCol = Math.floor(bounds.east / TILE_LNG_DEGREES);
+  const firstRow = Math.floor(bounds.south / layer.tileLat);
+  const lastRow = Math.floor(bounds.north / layer.tileLat);
+  const firstCol = Math.floor(bounds.west / layer.tileLng);
+  const lastCol = Math.floor(bounds.east / layer.tileLng);
   for (let row = firstRow; row <= lastRow; row++) {
     for (let col = firstCol; col <= lastCol; col++) {
       tiles.push({
-        south: Number((row * TILE_LAT_DEGREES).toFixed(5)),
-        north: Number(((row + 1) * TILE_LAT_DEGREES).toFixed(5)),
-        west: Number((col * TILE_LNG_DEGREES).toFixed(5)),
-        east: Number(((col + 1) * TILE_LNG_DEGREES).toFixed(5)),
+        south: Number((row * layer.tileLat).toFixed(5)),
+        north: Number(((row + 1) * layer.tileLat).toFixed(5)),
+        west: Number((col * layer.tileLng).toFixed(5)),
+        east: Number(((col + 1) * layer.tileLng).toFixed(5)),
       });
     }
   }
   return tiles;
 }
 
+function tileKeyFor(layer: Layer, tile: Bounds): string {
+  return `${DB_CACHE_VERSION}:${layer.typeName}:${layer.tileLat}x${layer.tileLng}:${tile.south},${tile.west}`;
+}
+
+function dbCacheAvailable(): boolean {
+  return Date.now() >= dbCacheDisabledUntil;
+}
+
+function disableDbCache(action: string, error: unknown): void {
+  if (dbCacheAvailable()) {
+    log.warn(`OS tile cache ${action} failed, using memory only for ${DB_CACHE_RETRY_MS / 60000} minutes:`, error instanceof Error ? error.message : String(error));
+  }
+  dbCacheDisabledUntil = Date.now() + DB_CACHE_RETRY_MS;
+}
+
+async function storedTiles(keys: string[]): Promise<Map<string, WfsFeature[]>> {
+  const stored = new Map<string, WfsFeature[]>();
+  if (keys.length === 0 || !dbCacheAvailable()) return stored;
+  try {
+    const rows = await db.osTileCache.findMany({
+      where: { cacheKey: { in: keys }, fetchedAt: { gt: new Date(Date.now() - DB_CACHE_TTL_MS) } },
+      select: { cacheKey: true, features: true },
+    });
+    for (const row of rows) {
+      stored.set(row.cacheKey, JSON.parse(gunzipSync(row.features).toString("utf8")) as WfsFeature[]);
+    }
+  } catch (error) {
+    disableDbCache("read", error);
+  }
+  return stored;
+}
+
+function storeTile(cacheKey: string, features: WfsFeature[]): void {
+  if (!dbCacheAvailable()) return;
+  const compressed = new Uint8Array(gzipSync(JSON.stringify(features)));
+  db.osTileCache.upsert({
+    where: { cacheKey },
+    create: { cacheKey, features: compressed },
+    update: { features: compressed, fetchedAt: new Date() },
+  }).catch((error: unknown) => disableDbCache("write", error));
+}
+
 function cachedTile(layer: Layer, tile: Bounds, key: string): Promise<WfsFeature[]> {
-  const tileKey = `${layer.typeName}:${tile.south},${tile.west}`;
+  const tileKey = tileKeyFor(layer, tile);
   const cached = tileCache.get(tileKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return Promise.resolve(cached.features);
   const pending = tileInFlight.get(tileKey);
@@ -188,6 +280,7 @@ function cachedTile(layer: Layer, tile: Bounds, key: string): Promise<WfsFeature
   const promise = fetchTile(layer, tile, key)
     .then((features) => {
       tileCache.set(tileKey, { features, timestamp: Date.now() });
+      storeTile(tileKey, features);
       return features;
     })
     .finally(() => tileInFlight.delete(tileKey));
@@ -195,11 +288,24 @@ function cachedTile(layer: Layer, tile: Bounds, key: string): Promise<WfsFeature
   return promise;
 }
 
+function memoryTile(tileKey: string): WfsFeature[] | null {
+  const cached = tileCache.get(tileKey);
+  return cached && Date.now() - cached.timestamp < CACHE_TTL_MS ? cached.features : null;
+}
+
 async function layerFeatures(layer: Layer, bounds: Bounds, key: string): Promise<WfsFeature[]> {
-  const tiles = await Promise.all(tilesFor(bounds).map((tile) => cachedTile(layer, tile, key)));
+  const tiles = tilesFor(layer, bounds);
+  const missing = tiles
+    .map((tile) => tileKeyFor(layer, tile))
+    .filter((tileKey) => !memoryTile(tileKey) && !tileInFlight.has(tileKey));
+  const stored = await storedTiles(missing);
+  for (const [tileKey, features] of stored) {
+    tileCache.set(tileKey, { features, timestamp: Date.now() });
+  }
+  const tileFeatures = await Promise.all(tiles.map((tile) => cachedTile(layer, tile, key)));
   const seen = new Set<unknown>();
   const features: WfsFeature[] = [];
-  for (const feature of tiles.flat()) {
+  for (const feature of tileFeatures.flat()) {
     const id = feature.properties.OBJECTID;
     if (id != null && seen.has(id)) continue;
     seen.add(id);
@@ -301,6 +407,7 @@ function deriveJunctions(motorways: OsRoadSegment[], roads: OsRoadSegment[]): Os
 
 async function fetchFromOs(bounds: Bounds, key: string): Promise<OsRoadData> {
   const started = Date.now();
+  const requestsBefore = requestsSent;
   const [roadLayers, stations] = await Promise.all([
     Promise.all(ROAD_LAYERS.map(async (layer) => toSegments(await layerFeatures(layer, bounds, key), layer, bounds))),
     layerFeatures(STATION_LAYER, bounds, key),
@@ -319,7 +426,7 @@ async function fetchFromOs(bounds: Bounds, key: string): Promise<OsRoadData> {
   });
   const motorwayJunctions = deriveJunctions(motorways, roads);
 
-  log.info(`OS roads: ${roads.length} roads, ${motorways.length} motorways, ${motorwayJunctions.length} junctions, ${railwayStations.length} stations, ${tilesFor(bounds).length} tiles in ${Date.now() - started}ms`);
+  log.info(`OS roads: ${roads.length} roads, ${motorways.length} motorways, ${motorwayJunctions.length} junctions, ${railwayStations.length} stations in ${Date.now() - started}ms, ${requestsSent - requestsBefore} OS requests`);
   return { roads, motorways, motorwayJunctions, railwayStations };
 }
 

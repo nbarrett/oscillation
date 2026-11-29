@@ -133,3 +133,12 @@ model ChatMessage {
   @@index([sessionId, sentAt])
   @@map("chat_messages")
 }
+
+model OsTileCache {
+  id        String   @id @default(cuid())
+  cacheKey  String   @unique
+  features  Bytes
+  fetchedAt DateTime @default(now())
+
+  @@map("os_tile_cache")
+}

@@ -110,7 +110,8 @@ export default function BotTurnPlayer() {
   } = useGameStore(useShallow((s) => ({ currentPlayerName: s.currentPlayerName, players: s.players, sessionId: s.sessionId, playerId: s.playerId, phase: s.phase, gameTurnState: s.gameTurnState, selectedPois: s.selectedPois, poiCandidates: s.poiCandidates, pickingPlayerIndex: s.pickingPlayerIndex, setDiceResult: s.setDiceResult, setDiceValues: s.setDiceValues, setDiceRolling: s.setDiceRolling, setGameTurnState: s.setGameTurnState, setCurrentPlayer: s.setCurrentPlayer, clearGridSelections: s.clearGridSelections, setPlayerStartGridKey: s.setPlayerStartGridKey, setMovementPath: s.setMovementPath, setPendingServerUpdate: s.setPendingServerUpdate, gameBounds: s.gameBounds })))
   const { addNotification } = useNotificationStore(useShallow((s) => ({ addNotification: s.addNotification })))
   const { missedTurns, decrementMissedTurns, obstructions } = useDeckStore(useShallow((s) => ({ missedTurns: s.missedTurns, decrementMissedTurns: s.decrementMissedTurns, obstructions: s.obstructions })))
-  const { startingPosition } = useRouteStore(useShallow((s) => ({ startingPosition: s.startingPosition })))
+  const routeStart = useRouteStore((s) => s.startingPosition)
+  const gameStart = useGameStore((s) => s.startPosition)
   const pubs = usePubStore(s => s.pubs)
   const spires = useSpireStore(s => s.spires)
   const towers = useTowerStore(s => s.towers)
@@ -333,8 +334,8 @@ export default function BotTurnPlayer() {
         const target = chooseTarget(
           botPlayer.visitedPois,
           selectedPois,
-          startingPosition?.lat ?? null,
-          startingPosition?.lng ?? null,
+          gameStart ? gameStart[0] : (routeStart?.lat ?? null),
+          gameStart ? gameStart[1] : (routeStart?.lng ?? null),
           pos[0],
           pos[1],
         )

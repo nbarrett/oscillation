@@ -248,6 +248,8 @@ const OVERPASS_ENDPOINTS = [
 const OVERPASS_ATTEMPT_TIMEOUT_MS = 20000;
 const SERVER_ROADS_TIMEOUT_MS = 45000;
 const SERVER_ROADS_ATTEMPTS = 3;
+const FULL_AREA_TIMEOUT_MS = 180000;
+const CORE_RADIUS_KM = 6;
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -311,7 +313,8 @@ async function queryServerForRoads(
   west: number,
   north: number,
   east: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  timeoutMs: number
 ): Promise<RoadQueryResult> {
   const params = new URLSearchParams({
     south: south.toFixed(5),
@@ -319,7 +322,7 @@ async function queryServerForRoads(
     north: north.toFixed(5),
     east: east.toFixed(5),
   });
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(SERVER_ROADS_TIMEOUT_MS)]);
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   const response = await fetch(`/api/roads?${params.toString()}`, { signal: requestSignal });
   if (!response.ok) {
     throw new Error(`Road data server returned ${response.status}`);
@@ -336,11 +339,12 @@ async function queryRoads(
   west: number,
   north: number,
   east: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  timeoutMs: number = SERVER_ROADS_TIMEOUT_MS
 ): Promise<RoadQueryResult> {
   for (let attempt = 1; attempt <= SERVER_ROADS_ATTEMPTS; attempt++) {
     try {
-      return await queryServerForRoads(south, west, north, east, signal);
+      return await queryServerForRoads(south, west, north, east, signal, timeoutMs);
     } catch (error) {
       if (signal.aborted) throw signal.reason;
       if (attempt === SERVER_ROADS_ATTEMPTS) {
@@ -918,98 +922,120 @@ export function loadRoadData(
   return promise;
 }
 
+function boundsAround(centerLat: number, centerLng: number, radiusKm: number): RoadDataCache["bounds"] {
+  const latDelta = radiusKm / 111;
+  const lngDelta = radiusKm / (111 * Math.cos((centerLat * Math.PI) / 180));
+  return {
+    south: centerLat - latDelta,
+    west: centerLng - lngDelta,
+    north: centerLat + latDelta,
+    east: centerLng + lngDelta,
+  };
+}
+
+function cacheCovers(bounds: RoadDataCache["bounds"]): boolean {
+  return roadDataCache !== null &&
+    boundsContain(roadDataCache.bounds, bounds) &&
+    Date.now() - roadDataCache.timestamp < STORAGE_MAX_AGE;
+}
+
+function announceCachedRoadData(): void {
+  neighborArrayCache.clear();
+  roadGraph = null;
+  roadDataStatusCallback?.("loaded");
+  notifyRoadDataListeners();
+}
+
+function applyRoadData(bounds: RoadDataCache["bounds"], result: RoadQueryResult): void {
+  const { roads, motorways, motorwayJunctions, railwayStations } = result;
+  const gridSquaresWithRoads = calculateGridSquaresWithRoads(roads);
+  const abRoads = roads.filter((r) => r.type === "A" || r.type === "B");
+  const gridSquaresWithABRoads = calculateGridSquaresWithRoads(abRoads);
+  const aRoads = roads.filter((r) => r.type === "A");
+  const gridSquaresWithARoads = calculateGridSquaresWithRoads(aRoads);
+  const bRoads = roads.filter((r) => r.type === "B");
+  const gridSquaresWithBRoads = calculateGridSquaresWithRoads(bRoads);
+  const gridAdjacency = calculateGridAdjacency(abRoads);
+
+  roadGraph = null;
+  neighborArrayCache.clear();
+  roadDataCache = {
+    bounds,
+    roads,
+    motorways,
+    gridSquaresWithRoads,
+    gridSquaresWithABRoads,
+    gridSquaresWithARoads,
+    gridSquaresWithBRoads,
+    gridAdjacency,
+    motorwayJunctions,
+    railwayStations,
+    timestamp: Date.now(),
+  };
+
+  saveToStorage(roadDataCache);
+  notifyRoadDataListeners();
+
+  log.info(
+    `Loaded ${roads.length} road segments, ${motorways.length} motorway segments, ${motorwayJunctions.length} junctions, ${railwayStations.length} stations, ${gridSquaresWithRoads.size} grid squares with roads, ${gridSquaresWithABRoads.size} with A/B roads, ${gridAdjacency.size} connected grids`
+  );
+  roadDataStatusCallback?.("loaded");
+}
+
 async function performRoadDataLoad(
   centerLat: number,
   centerLng: number,
   radiusKm: number,
   signal: AbortSignal
 ): Promise<void> {
-  const latDelta = radiusKm / 111;
-  const lngDelta = radiusKm / (111 * Math.cos((centerLat * Math.PI) / 180));
-
-  const south = centerLat - latDelta;
-  const north = centerLat + latDelta;
-  const west = centerLng - lngDelta;
-  const east = centerLng + lngDelta;
-
   if (!roadDataCache) {
     roadDataCache = loadFromStorage();
   }
 
-  const requestBounds = { south, west, north, east };
-
-  if (roadDataCache) {
-    const { bounds } = roadDataCache;
-    if (
-      boundsContain(bounds, requestBounds) &&
-      Date.now() - roadDataCache.timestamp < STORAGE_MAX_AGE
-    ) {
-      neighborArrayCache.clear();
-      roadGraph = null;
-      roadDataStatusCallback?.("loaded");
-      notifyRoadDataListeners();
-      return;
-    }
+  const fullBounds = boundsAround(centerLat, centerLng, radiusKm);
+  if (cacheCovers(fullBounds)) {
+    announceCachedRoadData();
+    return;
   }
 
-  log.info("Loading road data for area:", { south, west, north, east });
-  roadDataStatusCallback?.("loading");
+  const coreBounds = radiusKm > CORE_RADIUS_KM ? boundsAround(centerLat, centerLng, CORE_RADIUS_KM) : fullBounds;
+  let coreReady = cacheCovers(coreBounds);
 
   try {
-    const result = await queryRoads(south, west, north, east, signal);
-    const { roads, motorways, motorwayJunctions, railwayStations } = result;
-    const gridSquaresWithRoads = calculateGridSquaresWithRoads(roads);
-    const abRoads = roads.filter((r) => r.type === "A" || r.type === "B");
-    const gridSquaresWithABRoads = calculateGridSquaresWithRoads(abRoads);
-    const aRoads = roads.filter((r) => r.type === "A");
-    const gridSquaresWithARoads = calculateGridSquaresWithRoads(aRoads);
-    const bRoads = roads.filter((r) => r.type === "B");
-    const gridSquaresWithBRoads = calculateGridSquaresWithRoads(bRoads);
-    const gridAdjacency = calculateGridAdjacency(abRoads);
-
-    if (
-      roadDataCache &&
-      boundsContain(roadDataCache.bounds, requestBounds) &&
-      Date.now() - roadDataCache.timestamp < STORAGE_MAX_AGE
-    ) {
-      neighborArrayCache.clear();
-      roadGraph = null;
-      roadDataStatusCallback?.("loaded");
-      notifyRoadDataListeners();
-      return;
+    if (coreReady) {
+      announceCachedRoadData();
+    } else {
+      log.info("Loading road data for area:", coreBounds);
+      roadDataStatusCallback?.("loading");
+      const core = await queryRoads(coreBounds.south, coreBounds.west, coreBounds.north, coreBounds.east, signal);
+      if (!cacheCovers(coreBounds)) {
+        applyRoadData(coreBounds, core);
+      } else {
+        announceCachedRoadData();
+      }
+      coreReady = true;
     }
 
-    roadGraph = null;
-    neighborArrayCache.clear();
-    roadDataCache = {
-      bounds: { south, west, north, east },
-      roads,
-      motorways,
-      gridSquaresWithRoads,
-      gridSquaresWithABRoads,
-      gridSquaresWithARoads,
-      gridSquaresWithBRoads,
-      gridAdjacency,
-      motorwayJunctions,
-      railwayStations,
-      timestamp: Date.now(),
-    };
-
-    saveToStorage(roadDataCache);
-    notifyRoadDataListeners();
-
-    log.info(
-      `Loaded ${roads.length} road segments, ${motorways.length} motorway segments, ${motorwayJunctions.length} junctions, ${railwayStations.length} stations, ${gridSquaresWithRoads.size} grid squares with roads, ${gridSquaresWithABRoads.size} with A/B roads, ${gridAdjacency.size} connected grids`
-    );
+    if (coreBounds !== fullBounds) {
+      log.info("Loading full road data area in the background:", fullBounds);
+      const full = await queryRoads(fullBounds.south, fullBounds.west, fullBounds.north, fullBounds.east, signal, FULL_AREA_TIMEOUT_MS);
+      if (!cacheCovers(fullBounds)) {
+        applyRoadData(fullBounds, full);
+      }
+    }
     roadDataRetryCount = 0;
-    roadDataStatusCallback?.("loaded");
   } catch (error) {
     if (signal.aborted) {
       log.info("Road data load cancelled");
       return;
     }
-    log.error("Failed to load road data:", error);
-    roadDataStatusCallback?.("error");
+    if (coreReady) {
+      log.warn("Full road data area failed to load, playing on the nearby roads for now:", error);
+      roadDataStatusCallback?.("loaded");
+    } else {
+      log.error("Failed to load road data:", error);
+      roadDataStatusCallback?.("error");
+    }
     scheduleRoadDataRetry(centerLat, centerLng, radiusKm);
   }
 }
