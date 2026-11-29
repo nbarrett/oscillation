@@ -3,9 +3,9 @@ import { log } from "@/lib/utils";
 const WFS_URL = "https://api.os.uk/features/v1/wfs";
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_TILE = 40;
-const MAX_CONCURRENT_REQUESTS = 12;
+const MAX_CONCURRENT_REQUESTS = 6;
 const REQUEST_TIMEOUT_MS = 15000;
-const REQUEST_RETRIES = 2;
+const REQUEST_RETRIES = 5;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const TILE_LAT_DEGREES = 0.05;
 const TILE_LNG_DEGREES = 0.08;
@@ -104,6 +104,14 @@ function trimFeature(feature: WfsFeature): WfsFeature {
   return { geometry: feature.geometry, properties: { Type, Number: number, Name, OBJECTID } };
 }
 
+class NonRetryableError extends Error {}
+
+function retryDelayMs(attempt: number, retryAfter: string | null): number {
+  const retryAfterSeconds = retryAfter === null ? NaN : Number(retryAfter);
+  if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) return Math.min(retryAfterSeconds, 30) * 1000;
+  return Math.min(1000 * 2 ** attempt, 16000) + Math.floor(Math.random() * 500);
+}
+
 async function fetchPage(layer: Layer, filter: string, startIndex: number, key: string): Promise<WfsFeature[]> {
   const params = new URLSearchParams({
     service: "wfs",
@@ -128,12 +136,15 @@ async function fetchPage(layer: Layer, filter: string, startIndex: number, key: 
       }
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= REQUEST_RETRIES) {
-        throw new Error(`OS Features API ${layer.typeName} returned ${response.status}`);
+        throw new NonRetryableError(`OS Features API ${layer.typeName} returned ${response.status}`);
       }
+      log.warn(`OS Features API ${layer.typeName} returned ${response.status}, retrying (attempt ${attempt + 1}/${REQUEST_RETRIES})`);
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, response.headers.get("retry-after"))));
+      continue;
     } catch (error) {
-      if (attempt >= REQUEST_RETRIES) throw error;
+      if (error instanceof NonRetryableError || attempt >= REQUEST_RETRIES) throw error;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, null)));
   }
 }
 

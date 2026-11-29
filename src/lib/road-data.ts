@@ -247,6 +247,7 @@ const OVERPASS_ENDPOINTS = [
 
 const OVERPASS_ATTEMPT_TIMEOUT_MS = 20000;
 const SERVER_ROADS_TIMEOUT_MS = 45000;
+const SERVER_ROADS_ATTEMPTS = 3;
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -337,13 +338,20 @@ async function queryRoads(
   east: number,
   signal: AbortSignal
 ): Promise<RoadQueryResult> {
-  try {
-    return await queryServerForRoads(south, west, north, east, signal);
-  } catch (error) {
-    if (signal.aborted) throw signal.reason;
-    log.warn("Road data server failed, falling back to Overpass:", error);
-    return queryOverpassForRoads(south, west, north, east, signal);
+  for (let attempt = 1; attempt <= SERVER_ROADS_ATTEMPTS; attempt++) {
+    try {
+      return await queryServerForRoads(south, west, north, east, signal);
+    } catch (error) {
+      if (signal.aborted) throw signal.reason;
+      if (attempt === SERVER_ROADS_ATTEMPTS) {
+        log.warn("Road data server failed, falling back to Overpass:", error);
+        break;
+      }
+      log.warn(`Road data server failed (attempt ${attempt}/${SERVER_ROADS_ATTEMPTS}), retrying:`, error);
+      await withAbort(new Promise((resolve) => setTimeout(resolve, 2000 * attempt)), signal);
+    }
   }
+  return queryOverpassForRoads(south, west, north, east, signal);
 }
 
 async function queryOverpassForRoads(
@@ -856,6 +864,9 @@ function calculateGridAdjacency(roads: RoadSegment[]): Map<string, Set<string>> 
 }
 
 let activeRoadDataLoad: { controller: AbortController; promise: Promise<void> } | null = null;
+const ROAD_DATA_MAX_AUTO_RETRIES = 5;
+let roadDataRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let roadDataRetryCount = 0;
 
 function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -884,6 +895,7 @@ export function cancelRoadDataLoad(): void {
   const { controller } = activeRoadDataLoad;
   activeRoadDataLoad = null;
   controller.abort(new Error("Road data load cancelled"));
+  clearRoadDataRetry();
   roadDataStatusCallback?.("error");
 }
 
@@ -895,6 +907,7 @@ export function loadRoadData(
   if (activeRoadDataLoad) {
     return activeRoadDataLoad.promise;
   }
+  clearRoadDataRetry();
   const controller = new AbortController();
   const promise = performRoadDataLoad(centerLat, centerLng, radiusKm, controller.signal).finally(() => {
     if (activeRoadDataLoad?.controller === controller) {
@@ -988,6 +1001,7 @@ async function performRoadDataLoad(
     log.info(
       `Loaded ${roads.length} road segments, ${motorways.length} motorway segments, ${motorwayJunctions.length} junctions, ${railwayStations.length} stations, ${gridSquaresWithRoads.size} grid squares with roads, ${gridSquaresWithABRoads.size} with A/B roads, ${gridAdjacency.size} connected grids`
     );
+    roadDataRetryCount = 0;
     roadDataStatusCallback?.("loaded");
   } catch (error) {
     if (signal.aborted) {
@@ -996,6 +1010,25 @@ async function performRoadDataLoad(
     }
     log.error("Failed to load road data:", error);
     roadDataStatusCallback?.("error");
+    scheduleRoadDataRetry(centerLat, centerLng, radiusKm);
+  }
+}
+
+function scheduleRoadDataRetry(centerLat: number, centerLng: number, radiusKm: number): void {
+  if (roadDataRetryTimer !== null || roadDataRetryCount >= ROAD_DATA_MAX_AUTO_RETRIES) return;
+  const delayMs = Math.min(5000 * 2 ** roadDataRetryCount, 60000);
+  roadDataRetryCount++;
+  log.info(`Retrying road data load in ${delayMs / 1000}s (attempt ${roadDataRetryCount}/${ROAD_DATA_MAX_AUTO_RETRIES})`);
+  roadDataRetryTimer = setTimeout(() => {
+    roadDataRetryTimer = null;
+    void loadRoadData(centerLat, centerLng, radiusKm);
+  }, delayMs);
+}
+
+function clearRoadDataRetry(): void {
+  if (roadDataRetryTimer !== null) {
+    clearTimeout(roadDataRetryTimer);
+    roadDataRetryTimer = null;
   }
 }
 
