@@ -10,6 +10,7 @@ import { useNotificationStore } from "@/stores/notification-store"
 import { carImageForStyle } from "@/stores/car-store"
 import { AREA_SIZE_PRESETS, type AreaSize } from "@/lib/area-size"
 import { Button } from "@/components/ui/button"
+import GameAreaLoading from "@/components/GameAreaLoading"
 import { Card, CardContent } from "@/components/ui/card"
 import { useShallow } from "zustand/react/shallow"
 
@@ -88,22 +89,11 @@ export default function GameLobby() {
 
   if (startGameMutation.isPending) {
     return (
-      <div className="flex-1 flex items-center justify-center py-8">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-6 space-y-6">
-            <div className="text-center space-y-4">
-              <Loader2 className="h-10 w-10 animate-spin mx-auto text-primary" />
-              <h2 className="text-xl font-semibold">Setting up game area...</h2>
-              <p className="text-sm text-muted-foreground">
-                Fetching points of interest from the map. This can take up to a minute for larger areas.
-              </p>
-              <Button variant="outline" onClick={() => leaveSession()}>
-                Cancel
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <GameAreaLoading
+        areaLabel={preset ? `${preset.label} · ${preset.widthKm}×${preset.heightKm} km` : null}
+        players={players}
+        onCancel={() => leaveSession()}
+      />
     )
   }
 
