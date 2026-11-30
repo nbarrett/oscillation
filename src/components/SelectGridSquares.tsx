@@ -2,11 +2,12 @@
 
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useMap } from "react-leaflet";
+import { toast } from "sonner";
 import L from "leaflet";
 import { trpc } from "@/lib/trpc/client";
 import { useGameStore, occupiedGridKeys, GameTurnState } from "@/stores/game-store";
 import { useDeckStore } from "@/stores/deck-store";
-import { latLngToGridKey, pathFollowsRoad, shortestPath, reachableRoadGrids, isRoadDataLoaded, onRoadDataReady, gridHasABRoad, gridHasRoad, loadRoadData, gridKeyToLatLng, roadPathThroughGrids, roadDataCoversPosition, isGridOutsideBounds, pathsAtExactSteps, railwayStations } from "@/lib/road-data";
+import { latLngToGridKey, pathFollowsRoad, shortestPath, reachableRoadGrids, isRoadDataLoaded, onRoadDataReady, gridHasABRoad, nearestABRoadGrid, gridHasRoad, loadRoadData, gridKeyToLatLng, roadPathThroughGrids, roadDataCoversPosition, isGridOutsideBounds, pathsAtExactSteps, railwayStations } from "@/lib/road-data";
 import { AREA_SIZE_PRESETS } from "@/lib/area-size";
 import { gridKeyToLatLngs } from "@/lib/grid-polygon";
 import { firstPathTrigger } from "@/lib/deck-triggers";
@@ -577,17 +578,27 @@ export default function SelectGridSquares() {
       }
 
       if (deck.isPlacingObstruction) {
-        if (!gridHasABRoad(gridKey)) {
-          log.info("obstruction ignored: square has no A/B road", gridKey);
+        const taken = new Set(deck.obstructions.map((o) => o.gridKey));
+        const targetKey = nearestABRoadGrid(gridKey, 2, taken);
+        if (!targetKey) {
+          log.info("obstruction ignored: no free A/B road square near", gridKey);
+          toast.warning("No A or B road near there. Tap closer to a pink or brown road.");
           return;
         }
         const color = deck.isPlacingObstruction as "blue" | "yellow" | "green";
         const pid = useGameStore.getState().playerId;
-        if (!pid) return;
-        deck.addObstruction({ gridKey, color, placedByPlayerId: pid });
+        if (!pid) {
+          log.warn("obstruction ignored: no player id");
+          toast.error("Could not place the obstruction. Try reloading the game.");
+          return;
+        }
+        if (targetKey !== gridKey) {
+          log.info("obstruction snapped from", gridKey, "to nearest A/B road square", targetKey);
+        }
+        deck.addObstruction({ gridKey: targetKey, color, placedByPlayerId: pid });
         const sid = useGameStore.getState().sessionId;
         if (sid) {
-          placeObstructionMutation.mutate({ sessionId: sid, playerId: pid, gridKey, color });
+          placeObstructionMutation.mutate({ sessionId: sid, playerId: pid, gridKey: targetKey, color });
         }
         return;
       }

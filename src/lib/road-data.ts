@@ -1162,6 +1162,33 @@ export function gridHasABRoad(gridKey: string): boolean {
   return roadDataCache.gridSquaresWithABRoads.has(gridKey);
 }
 
+export function nearestABRoadGrid(gridKey: string, maxRings: number, excluded: Set<string>): string | null {
+  if (!roadDataCache) {
+    return excluded.has(gridKey) ? null : gridKey;
+  }
+  const [easting, northing] = gridKey.split("-").map(Number);
+  for (let ring = 0; ring <= maxRings; ring++) {
+    let best: string | null = null;
+    let bestDistance = Infinity;
+    for (let dx = -ring; dx <= ring; dx++) {
+      for (let dy = -ring; dy <= ring; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const candidate = `${easting + dx * 1000}-${northing + dy * 1000}`;
+        if (excluded.has(candidate) || !roadDataCache.gridSquaresWithABRoads.has(candidate)) continue;
+        const distance = dx * dx + dy * dy;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = candidate;
+        }
+      }
+    }
+    if (best) {
+      return best;
+    }
+  }
+  return null;
+}
+
 function boundsContain(
   outer: { south: number; north: number; west: number; east: number },
   inner: { south: number; north: number; west: number; east: number },
