@@ -37,7 +37,9 @@ function firstUnpickedCategory(pickedCategories: Set<string>): PoiCategory | nul
   return POI_CATEGORIES.find((c) => !pickedCategories.has(c)) ?? null
 }
 
-export default function PoiPicker() {
+type PoiPickerVariant = "full" | "strip" | "panel"
+
+export default function PoiPicker({ variant = "full" }: { variant?: PoiPickerVariant }) {
   const { selectedPois, setPlayerZoomRequest, activePickingCategory, setActivePickingCategory, players, pickingPlayerIndex } = useGameStore(useShallow((s) => ({ selectedPois: s.selectedPois, setPlayerZoomRequest: s.setPlayerZoomRequest, activePickingCategory: s.activePickingCategory, setActivePickingCategory: s.setActivePickingCategory, players: s.players, pickingPlayerIndex: s.pickingPlayerIndex })))
   const player = useCurrentPlayer()
   const { iconDetailMode, setIconDetailMode } = usePoiSettingsStore(useShallow((s) => ({ iconDetailMode: s.iconDetailMode, setIconDetailMode: s.setIconDetailMode })))
@@ -83,6 +85,71 @@ export default function PoiPicker() {
     school: styledSvg(resolveIcon(SCHOOL_ICON_OPTIONS, schoolIconStyle, iconDetailMode), POI_COLOURS.school, 28),
   }), [iconDetailMode, pubIconStyle, spireIconStyle, towerIconStyle, phoneIconStyle, schoolIconStyle])
 
+  function placedIcon(category: PoiCategory): string {
+    const colour = POI_COLOURS[category as keyof typeof POI_COLOURS]
+    return styledSvg(resolveIcon(
+      category === "pub" ? PUB_ICON_OPTIONS
+        : category === "spire" ? SPIRE_ICON_OPTIONS
+        : category === "tower" ? TOWER_ICON_OPTIONS
+        : category === "phone" ? PHONE_ICON_OPTIONS
+        : SCHOOL_ICON_OPTIONS,
+      category === "pub" ? pubIconStyle
+        : category === "spire" ? spireIconStyle
+        : category === "tower" ? towerIconStyle
+        : category === "phone" ? phoneIconStyle
+        : schoolIconStyle,
+      iconDetailMode,
+    ), colour, 28)
+  }
+
+  const activeLabel = activeCategory ? POI_CATEGORY_LABELS[activeCategory as PoiCategory]?.replace(/s$/, "") : null
+  const turnText = allPicked
+    ? "All Staging Posts placed"
+    : isMyPick
+      ? "Your turn to place a Staging Post"
+      : `${currentPicker?.name ?? "Another player"}'s turn to pick`
+  const promptText = activeLabel
+    ? isMyPick
+      ? `Place a Staging Post on a ${activeLabel}`
+      : `${currentPicker?.name ?? "Another player"} is placing a Staging Post on a ${activeLabel}`
+    : turnText
+  const placedCount = `${pickedCategories.size} / ${POI_CATEGORIES.length}`
+
+  const detailToggle = (
+    <div className="flex rounded-md border overflow-hidden">
+      {(["detailed", "simple"] as const).map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setIconDetailMode(mode)}
+          className={cn(
+            "px-2 py-1 text-xs font-medium transition-colors capitalize",
+            iconDetailMode === mode
+              ? "bg-primary text-primary-foreground"
+              : "bg-background hover:bg-muted text-muted-foreground"
+          )}
+        >
+          {mode}
+        </button>
+      ))}
+    </div>
+  )
+
+  const celebrationOverlay = celebration && (
+    <div className="fixed inset-0 z-1000 flex items-center justify-center pointer-events-none animate-bounce-in px-4">
+      <div className="bg-primary/95 text-primary-foreground px-8 py-4 rounded-xl shadow-2xl text-center">
+        <div className="text-2xl font-bold">{celebration.placed} placed!</div>
+        <div className="text-sm mt-1 opacity-90">
+          {allPicked
+            ? "All staging posts placed\u2026 Game on!"
+            : celebration.next
+              ? `Now place a staging post on a ${celebration.next}`
+              : "Almost there!"}
+        </div>
+      </div>
+    </div>
+  )
+
   const advancePickingCategory = useEffectEvent(() => {
     if (activePickingCategory && pickedCategories.has(activePickingCategory)) {
       setActivePickingCategory(firstUnpickedCategory(pickedCategories))
@@ -92,6 +159,99 @@ export default function PoiPicker() {
   useEffect(() => {
     advancePickingCategory()
   }, [selectedPois])
+
+  if (variant === "strip") {
+    return (
+      <>
+        <div className="flex items-center gap-2 px-3 py-2">
+          {activeCategory && !allPicked && (
+            <span
+              className="shrink-0 flex items-center"
+              dangerouslySetInnerHTML={{ __html: categoryIcons[activeCategory] ?? "" }}
+            />
+          )}
+          <p className={cn("flex-1 min-w-0 text-xs font-medium leading-snug line-clamp-2", isMyPick && !allPicked && "text-primary")}>
+            {allPicked ? turnText : promptText}
+          </p>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{placedCount}</span>
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-8 w-8 shrink-0"
+            onClick={() => setPlayerZoomRequest(player?.name ?? "")}
+            disabled={!player?.name}
+            aria-label="Find my car"
+          >
+            <LocateFixed className="h-4 w-4" />
+          </Button>
+        </div>
+        {celebrationOverlay}
+      </>
+    )
+  }
+
+  if (variant === "panel") {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1">
+          <div className="text-sm font-semibold">{turnText}</div>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Staging Posts are checkpoints you must visit during the game. Place one on each type of point of interest: a pub, church spire, church tower, phone box and school. Then drive your car along the roads to visit each one and return to the start to win.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Staging Posts</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{placedCount} placed</span>
+          </div>
+          {POI_CATEGORIES.map((category) => {
+            const picked = pickedCategories.has(category)
+            const isActive = category === activeCategory && !allPicked
+            return (
+              <button
+                key={category}
+                type="button"
+                disabled={!picked && !isActive}
+                onClick={() => setActivePickingCategory(category)}
+                className={cn(
+                  "w-full flex items-center gap-3 px-3 py-2 rounded-md border text-sm text-left transition-colors",
+                  isActive && "border-primary bg-primary/10",
+                  picked && "hover:bg-muted",
+                  !picked && !isActive && "opacity-50",
+                )}
+              >
+                <span
+                  className="shrink-0 flex items-center"
+                  dangerouslySetInnerHTML={{ __html: picked ? placedIcon(category) : categoryIcons[category] ?? "" }}
+                />
+                <span className="flex-1 font-medium">{POI_CATEGORY_LABELS[category as PoiCategory]}</span>
+                {picked ? (
+                  <span className="flex items-center gap-1 text-xs text-primary"><Check className="h-3.5 w-3.5" />Placed</span>
+                ) : isActive ? (
+                  <span className="text-xs text-primary">{isMyPick ? "Your pick" : "Being placed"}</span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+        <div className="space-y-1.5">
+          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Players</span>
+          <div className="flex flex-wrap gap-2">
+            {players.map((p) => (
+              <span key={p.name} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs border bg-card">
+                <Image width={24} height={16} src={carImageForStyle(p.iconType)} alt="car" className="h-4 w-6 object-contain" />
+                <span className="font-medium">{p.name}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Icons</span>
+          {detailToggle}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <>
@@ -149,39 +309,10 @@ export default function PoiPicker() {
                 </div>
                 <div className="hidden md:block h-6 w-px bg-border" />
                 <span className="text-sm font-medium whitespace-nowrap">
-                  {allPicked
-                    ? "All Staging Posts placed"
-                    : isMyPick
-                      ? "Your turn to place a Staging Post"
-                      : `${currentPicker?.name ?? "Another player"}'s turn to pick`}
+                  {turnText}
                 </span>
                 <div className="flex items-center gap-3 ml-auto shrink-0">
-                  <div className="flex rounded-md border overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setIconDetailMode("detailed")}
-                      className={cn(
-                        "px-2 py-1 text-xs font-medium transition-colors",
-                        iconDetailMode === "detailed"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-background hover:bg-muted text-muted-foreground"
-                      )}
-                    >
-                      Detailed
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIconDetailMode("simple")}
-                      className={cn(
-                        "px-2 py-1 text-xs font-medium transition-colors",
-                        iconDetailMode === "simple"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-background hover:bg-muted text-muted-foreground"
-                      )}
-                    >
-                      Simple
-                    </button>
-                  </div>
+                  {detailToggle}
                   <Button
                     variant="outline"
                     size="sm"
@@ -193,7 +324,7 @@ export default function PoiPicker() {
                     Find My Car
                   </Button>
                   <span className="text-xs text-muted-foreground">
-                    {pickedCategories.size} / {POI_CATEGORIES.length}
+                    {placedCount}
                   </span>
                 </div>
               </div>
@@ -226,19 +357,7 @@ export default function PoiPicker() {
                       <span
                         className="shrink-0 flex items-center"
                         dangerouslySetInnerHTML={{ __html: picked
-                          ? styledSvg(resolveIcon(
-                              category === "pub" ? PUB_ICON_OPTIONS
-                                : category === "spire" ? SPIRE_ICON_OPTIONS
-                                : category === "tower" ? TOWER_ICON_OPTIONS
-                                : category === "phone" ? PHONE_ICON_OPTIONS
-                                : SCHOOL_ICON_OPTIONS,
-                              category === "pub" ? pubIconStyle
-                                : category === "spire" ? spireIconStyle
-                                : category === "tower" ? towerIconStyle
-                                : category === "phone" ? phoneIconStyle
-                                : schoolIconStyle,
-                              iconDetailMode,
-                            ), colour, 28)
+                          ? placedIcon(category)
                           : categoryIcons[category] ?? ""
                         }}
                       />
@@ -274,20 +393,7 @@ export default function PoiPicker() {
       </Card>
       </div>
 
-      {celebration && (
-        <div className="fixed inset-0 z-1000 flex items-center justify-center pointer-events-none animate-bounce-in">
-          <div className="bg-primary/95 text-primary-foreground px-8 py-4 rounded-xl shadow-2xl text-center">
-            <div className="text-2xl font-bold">{celebration.placed} placed!</div>
-            <div className="text-sm mt-1 opacity-90">
-              {allPicked
-                ? "All staging posts placed\u2026 Game on!"
-                : celebration.next
-                  ? `Now place a staging post on a ${celebration.next}`
-                  : "Almost there!"}
-            </div>
-          </div>
-        </div>
-      )}
+      {celebrationOverlay}
     </>
   )
 }

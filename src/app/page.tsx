@@ -4,7 +4,7 @@ import Image from "next/image"
 import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 import packageJson from "../../package.json"
-import { Loader2, Gamepad2, ChevronDown, Settings, Users, LogOut, Copy, Check, Trophy, MessageCircle, ScrollText, Shuffle } from "lucide-react"
+import { Loader2, Gamepad2, ChevronDown, Settings, Users, LogOut, Copy, Check, Trophy, MessageCircle, ScrollText, Shuffle, Map as MapIcon, MapPin, type LucideIcon } from "lucide-react"
 import { AuthDialog } from "@/components/auth/auth-dialog"
 import { UserMenu } from "@/components/auth/user-menu"
 import { useMapStore } from "@/stores/map-store"
@@ -133,6 +133,36 @@ function ChatToggleButton({ onClick }: { onClick: () => void }) {
   )
 }
 
+type MobileView = "map" | "inventory" | "players" | "activity" | "settings"
+
+interface MobileTab {
+  key: string
+  label: string
+  icon: LucideIcon
+  active: boolean
+  onSelect: () => void
+}
+
+function GameSettingsGrid({ className }: { className: string }) {
+  return (
+    <div className={cn("grid", className)}>
+      <ProfileSelector />
+      <MappingProviderSelector />
+      <MapLayerSelector />
+      <StartingPositionSelector />
+      <CarIconSelector />
+      <IconDetailToggle />
+      <PubIconSelector />
+      <SpireIconSelector />
+      <TowerIconSelector />
+      <PhoneIconSelector />
+      <SchoolIconSelector />
+      <ObstructionIconSelector />
+      <ShowAllRoutesToggle />
+    </div>
+  )
+}
+
 export default function GamePage() {
   const setAccessToken = useMapStore((state) => state.setAccessToken)
   const { sessionId, sessionCode, playerId, phase, winnerName, leaveSession, creatorPlayerId } = useGameStore(useShallow((s) => ({ sessionId: s.sessionId, sessionCode: s.sessionCode, playerId: s.playerId, phase: s.phase, winnerName: s.winnerName, leaveSession: s.leaveSession, creatorPlayerId: s.creatorPlayerId })))
@@ -146,7 +176,7 @@ export default function GamePage() {
   const [dismissedVictoryKey, setDismissedVictoryKey] = useState<string | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatWidth, setChatWidth] = useState(320)
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const [mobileView, setMobileView] = useState<MobileView>("map")
   const [showSplash, setShowSplash] = useState(true)
 
   const sessionCheck = trpc.game.state.useQuery(
@@ -195,6 +225,17 @@ export default function GamePage() {
     }
   }
 
+  function refreshMapSize() {
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 50)
+  }
+
+  function showMobileView(view: MobileView) {
+    setMobileView(view)
+    if (view === "map") {
+      refreshMapSize()
+    }
+  }
+
   function handleVictoryClose() {
     setDismissedVictoryKey(victoryKey)
     handleLeaveGame()
@@ -202,6 +243,17 @@ export default function GamePage() {
 
   const validatingSession = !!sessionId && !sessionCheck.isFetched
   const inSession = !!sessionId && sessionCheck.isFetched && !!sessionCheck.data
+  const inGame = inSession && (phase === "playing" || phase === "picking")
+  const mobileTabs: MobileTab[] = [
+    { key: "map", label: "Map", icon: MapIcon, active: mobileView === "map", onSelect: () => showMobileView("map") },
+    { key: "inventory", label: phase === "picking" ? "Places" : "Inventory", icon: MapPin, active: mobileView === "inventory", onSelect: () => showMobileView("inventory") },
+    { key: "players", label: "Players", icon: Users, active: mobileView === "players", onSelect: () => showMobileView("players") },
+    ...(phase === "playing" ? [
+      { key: "activity", label: "Activity", icon: ScrollText, active: mobileView === "activity", onSelect: () => showMobileView("activity") },
+      { key: "cards", label: "Cards", icon: Shuffle, active: cardsOpen, onSelect: () => setCardsOpen(true) },
+    ] : []),
+    { key: "settings", label: "Settings", icon: Settings, active: mobileView === "settings", onSelect: () => showMobileView("settings") },
+  ]
   const winningPlayer = useGameStore.getState().players.find(p => p.name === winnerName)
 
   if (showSplash && !inSession && !validatingSession) {
@@ -282,8 +334,8 @@ export default function GamePage() {
 
       <main className={cn(
         "w-full max-w-[100vw] overflow-x-hidden flex-1 flex flex-col min-h-0",
-        inSession && phase === "playing"
-          ? "px-0 py-0 md:px-4 md:py-3 gap-0 md:gap-3 pb-30 md:pb-3"
+        inGame
+          ? "px-0 py-0 md:px-4 md:py-3 gap-0 md:gap-3"
           : "px-2 md:px-4 py-2 md:py-3 gap-2 md:gap-3",
       )}>
         {validatingSession ? (
@@ -298,7 +350,7 @@ export default function GamePage() {
           <GameLobby />
         ) : (phase === "picking" || phase === "playing") ? (
           <>
-            {phase === "picking" && <PoiPicker />}
+            {phase === "picking" && isDesktop === true && <PoiPicker />}
             {phase === "playing" && (
             <Card className="hidden md:block">
               <CardContent className="p-3 lg:p-4 space-y-3">
@@ -363,21 +415,7 @@ export default function GamePage() {
             >
               <div className="overflow-hidden">
                 <div className="pt-4 pb-1 border-t">
-                  <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                    <ProfileSelector />
-                    <MappingProviderSelector />
-                    <MapLayerSelector />
-                    <StartingPositionSelector />
-                    <CarIconSelector />
-                    <IconDetailToggle />
-                    <PubIconSelector />
-                    <SpireIconSelector />
-                    <TowerIconSelector />
-                    <PhoneIconSelector />
-                    <SchoolIconSelector />
-                    <ObstructionIconSelector />
-                    <ShowAllRoutesToggle />
-                  </div>
+                  <GameSettingsGrid className="grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3" />
                 </div>
               </div>
             </div>
@@ -398,9 +436,23 @@ export default function GamePage() {
         </Card>
             )}
 
-            <Card className="overflow-hidden">
-              <CardContent className="p-0">
-                <div className="h-[calc(100dvh-3.5rem-7.5rem)] md:h-[calc(100vh-280px)] min-h-[280px] flex">
+            {isDesktop === false && (
+              <div className={cn("shrink-0 border-b bg-background", mobileView !== "map" && "hidden")}>
+                {phase === "picking" && <PoiPicker variant="strip" />}
+                {phase === "playing" && (
+                  <div className="px-2 py-1.5 flex items-center gap-2 overflow-x-auto">
+                    <DiceRoller />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Card className={cn(
+              "overflow-hidden flex-1 min-h-0 rounded-none border-x-0 border-t-0 md:flex-none md:rounded-lg md:border",
+              mobileView !== "map" && "max-md:hidden",
+            )}>
+              <CardContent className="p-0 h-full">
+                <div className="h-full md:h-[calc(100vh-280px)] min-h-[240px] flex">
                   <div className="flex-1 relative min-w-0">
                     <MapWithCars />
                     {phase === "playing" && <MapPositions />}
@@ -413,7 +465,7 @@ export default function GamePage() {
                       isOpen={chatOpen}
                       onClose={() => {
                         setChatOpen(false)
-                        setTimeout(() => window.dispatchEvent(new Event("resize")), 50)
+                        refreshMapSize()
                       }}
                       width={chatWidth}
                       onWidthChange={setChatWidth}
@@ -423,84 +475,53 @@ export default function GamePage() {
               </CardContent>
             </Card>
 
-            {phase === "playing" && (
-            <div className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background/95 backdrop-blur-sm border-t px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <GameObjectives />
-              </div>
-              <div className="flex items-center gap-2 mt-1 overflow-x-auto">
-                {isDesktop === false && <DiceRoller />}
-              </div>
-              <div className="flex items-center gap-1.5 mt-2">
-                <button
-                  onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-                  className={cn(
-                    "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors",
-                    "hover:bg-muted border",
-                    mobileDrawerOpen && "bg-muted"
-                  )}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  <ChevronDown className={cn("h-3 w-3 transition-transform", mobileDrawerOpen && "rotate-180")} />
-                </button>
-                <button
-                  onClick={() => setActivityExpanded(!activityExpanded)}
-                  className={cn(
-                    "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors",
-                    "hover:bg-muted border",
-                    activityExpanded && "bg-muted"
-                  )}
-                >
-                  <ScrollText className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => setCardsOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors hover:bg-muted border"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => setSettingsExpanded(!settingsExpanded)}
-                  className={cn(
-                    "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors",
-                    "hover:bg-muted border",
-                    settingsExpanded && "bg-muted"
-                  )}
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              {mobileDrawerOpen && (
-                <div className="mt-2 pt-2 border-t">
-                  <PlayerPositions />
-                </div>
-              )}
-              {settingsExpanded && (
-                <div className="mt-2 pt-2 border-t">
-                  <div className="grid grid-cols-2 gap-2">
-                    <ProfileSelector />
-                    <MappingProviderSelector />
-                    <MapLayerSelector />
-                    <StartingPositionSelector />
-                    <CarIconSelector />
-                    <IconDetailToggle />
-                    <PubIconSelector />
-                    <SpireIconSelector />
-                    <TowerIconSelector />
-                    <PhoneIconSelector />
-                    <SchoolIconSelector />
-                    <ObstructionIconSelector />
-                    <ShowAllRoutesToggle />
+            {mobileView !== "map" && (
+              <div className="md:hidden flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+                {mobileView === "inventory" && (phase === "picking" ? <PoiPicker variant="panel" /> : <GameObjectives wrap />)}
+                {mobileView === "players" && (
+                  <div onClickCapture={() => showMobileView("map")}>
+                    <PlayerPositions />
                   </div>
-                </div>
-              )}
-              {activityExpanded && (
-                <div className="mt-2 pt-2 border-t max-h-40 overflow-y-auto">
-                  <ActivityLog maxRows={4} />
-                </div>
-              )}
-            </div>
+                )}
+                {mobileView === "activity" && <ActivityLog maxRows={50} />}
+                {mobileView === "settings" && (
+                  <div className="space-y-4">
+                    {sessionCode && (
+                      <div className="flex items-center gap-2">
+                        <Users className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm text-muted-foreground">Game code</span>
+                        <span className="font-mono text-sm font-medium">{sessionCode}</span>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={copyCode}>
+                          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        </Button>
+                        <Button variant="outline" size="sm" className="ml-auto" onClick={handleLeaveGame}>
+                          <LogOut className="h-4 w-4 mr-1.5" />
+                          Leave game
+                        </Button>
+                      </div>
+                    )}
+                    <GameSettingsGrid className="grid-cols-2 gap-2" />
+                  </div>
+                )}
+              </div>
             )}
+
+            <nav className="md:hidden shrink-0 border-t bg-background flex justify-around px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+              {mobileTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={tab.onSelect}
+                  className={cn(
+                    "flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-md text-[11px] font-medium transition-colors",
+                    tab.active ? "text-primary bg-primary/10" : "text-muted-foreground",
+                  )}
+                >
+                  <tab.icon className="h-5 w-5" />
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </nav>
           </>
         ) : null}
 

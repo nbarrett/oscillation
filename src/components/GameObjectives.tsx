@@ -40,7 +40,7 @@ function styledSvg(svgTemplate: string, colour: string, size: number): string {
     .replace(/<svg /, `<svg width="${size}" height="${size}" `)
 }
 
-export default function GameObjectives() {
+export default function GameObjectives({ wrap = false }: { wrap?: boolean }) {
   const { selectedPois, players, localPlayerName } = useGameStore(useShallow((s) => ({ selectedPois: s.selectedPois, players: s.players, localPlayerName: s.localPlayerName })))
   const pubIconStyle = usePubStore((s) => s.pubIconStyle)
   const spireIconStyle = useSpireStore((s) => s.spireIconStyle)
@@ -65,7 +65,7 @@ export default function GameObjectives() {
   const allVisited = selectedPois.every(poi => visitedSet.has(`${poi.category}:${poi.osmId}`))
 
   return (
-    <div className="flex items-center gap-3 flex-nowrap overflow-x-auto">
+    <div className={cn("flex items-center gap-3", wrap ? "flex-wrap" : "flex-nowrap overflow-x-auto")}>
       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide whitespace-nowrap shrink-0 mr-1">
         Staging Posts
       </span>
