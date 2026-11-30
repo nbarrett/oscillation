@@ -66,12 +66,12 @@ function createCarIcon(iconType: string, isActive: boolean, carWidth: number): L
           height: 6px;
           background: radial-gradient(ellipse, rgba(255,215,0,0.6) 0%, transparent 70%);
           border-radius: 50%;
-          animation: pulse 1.5s ease-in-out infinite;
+          animation: player-car-pulse 1.5s ease-in-out infinite;
         "></div>
         ` : ""}
       </div>
       <style>
-        @keyframes pulse {
+        @keyframes player-car-pulse {
           0%, 100% { opacity: 0.6; transform: translateX(-50%) scale(1); }
           50% { opacity: 1; transform: translateX(-50%) scale(1.2); }
         }
