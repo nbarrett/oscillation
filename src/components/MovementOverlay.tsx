@@ -137,7 +137,7 @@ export default function MovementOverlay() {
                       : `Move ${diceResult}`}
           </div>
         ) : (
-          <>
+          <div className="flex flex-col gap-3 pb-1">
             {showObstruction && (
               <div className="flex flex-col gap-2 text-left">
                 <div className="text-sm font-bold">
@@ -287,7 +287,7 @@ export default function MovementOverlay() {
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>
