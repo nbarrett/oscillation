@@ -10,6 +10,14 @@ import { POI_CATEGORIES } from "@/lib/poi-categories"
 import { EDGE_DECK, MOTORWAY_DECK, CHANCE_DECK, shuffleDeck, cardById, shortcutTokenKey, type ObstructionToken } from "@/lib/card-decks"
 import { log } from "@/lib/utils"
 
+const UNNAMED_POI_LABELS: Record<string, string> = {
+  pub: "a pub",
+  spire: "a church with a spire",
+  tower: "a church with a tower",
+  phone: "a phone box",
+  school: "a school",
+}
+
 const CATEGORY_TO_COLOUR: Record<string, string> = {
   pub: "blue",
   spire: "black",
@@ -679,7 +687,7 @@ export const gameRouter = createTRPCRouter({
               poiName: poi?.name ?? null,
               poiCategory: category ?? null,
               timestamp: new Date().toISOString(),
-              message: `${currentPlayer.name} collected a ${colour ?? "?"} token from ${poi?.name ?? "a staging post"}`,
+              message: `${currentPlayer.name} collected a ${colour ?? "?"} token from ${poi?.name ?? UNNAMED_POI_LABELS[category ?? ""] ?? "a staging post"}`,
             })
           }
         }
