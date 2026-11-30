@@ -6,7 +6,7 @@ import L from "leaflet";
 import { trpc } from "@/lib/trpc/client";
 import { useGameStore, occupiedGridKeys, GameTurnState } from "@/stores/game-store";
 import { useDeckStore } from "@/stores/deck-store";
-import { latLngToGridKey, getAdjacentRoadGrids, shortestPath, reachableRoadGrids, isRoadDataLoaded, onRoadDataReady, gridHasABRoad, gridHasRoad, loadRoadData, gridKeyToLatLng, roadPathThroughGrids, roadDataCoversPosition, isGridOutsideBounds, pathsAtExactSteps, railwayStations } from "@/lib/road-data";
+import { latLngToGridKey, pathFollowsRoad, shortestPath, reachableRoadGrids, isRoadDataLoaded, onRoadDataReady, gridHasABRoad, gridHasRoad, loadRoadData, gridKeyToLatLng, roadPathThroughGrids, roadDataCoversPosition, isGridOutsideBounds, pathsAtExactSteps, railwayStations } from "@/lib/road-data";
 import { AREA_SIZE_PRESETS } from "@/lib/area-size";
 import { gridKeyToLatLngs } from "@/lib/grid-polygon";
 import { firstPathTrigger } from "@/lib/deck-triggers";
@@ -226,7 +226,7 @@ export default function SelectGridSquares() {
   function drawPreviewPaths(paths: string[][], index: number) {
     clearPreviewPolygons();
 
-    const { currentPlayerName, players, showAllRoutes } = useGameStore.getState();
+    const { currentPlayerName, players, showAllRoutes, playerStartGridKey: startKey } = useGameStore.getState();
     const currentPlayer = players.find(p => p.name === currentPlayerName);
     const displayPaths = showAllRoutes ? paths : (paths[index] ? [paths[index]] : []);
 
@@ -245,7 +245,7 @@ export default function SelectGridSquares() {
 
       if (!currentPlayer || path.length === 0) continue;
 
-      const roadPoints = roadPathThroughGrids(currentPlayer.position, path);
+      const roadPoints = roadPathThroughGrids(currentPlayer.position, path, startKey);
       const routePoints: L.LatLngTuple[] = roadPoints.map(([lat, lng]) => [lat, lng] as L.LatLngTuple);
       if (routePoints.length >= 2) {
         const routeLine = new RoutePolyline(routePoints, {
@@ -421,6 +421,8 @@ export default function SelectGridSquares() {
       occupied: occupied.size,
       pathsFound: paths.length,
       startHasRoad: gridHasRoad(effectiveStart),
+      startGridKey: effectiveStart,
+      startInsideArea: !isGridOutsideBounds(effectiveStart, bounds),
     });
 
     const allEndpointKeys = endpoints.length > 0 ? endpoints : paths.map((p) => p[p.length - 1]);
@@ -428,15 +430,18 @@ export default function SelectGridSquares() {
 
     if (allEndpointKeys.length > 0 && fitBoundsDiceRef.current !== diceResult) {
       fitBoundsDiceRef.current = diceResult;
-      const startLatLng = gridKeyToLatLng(effectiveStart);
-      const points: L.LatLng[] = [L.latLng(startLatLng[0], startLatLng[1])];
-      const fitSample = allEndpointKeys.length > 12 ? allEndpointKeys.slice(0, 12) : allEndpointKeys
-      for (const key of fitSample) {
+      const [startE, startN] = effectiveStart.split("-").map(Number);
+      const reachMetres = Math.max(diceResult, 3) * 1000;
+      const corners = [
+        gridKeyToLatLng(`${startE - reachMetres}-${startN - reachMetres}`),
+        gridKeyToLatLng(`${startE + reachMetres}-${startN + reachMetres}`),
+      ];
+      const points: L.LatLng[] = corners.map(([lat, lng]) => L.latLng(lat, lng));
+      for (const key of allEndpointKeys) {
         const [lat, lng] = gridKeyToLatLng(key);
         points.push(L.latLng(lat, lng));
       }
-      const bounds = L.latLngBounds(points);
-      map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14 });
+      map.fitBounds(L.latLngBounds(points), { padding: [24, 24] });
     }
 
     useGameStore.getState().setPreviewPaths(paths);
@@ -566,7 +571,12 @@ export default function SelectGridSquares() {
       const gridKey = latLngToGridKey(lat, lng);
       const deck = useDeckStore.getState();
 
-      if (deck.isPlacingObstruction && deck.isPlacingObstruction !== "pick") {
+      if (deck.isPlacingObstruction === "pick") {
+        log.info("click ignored: pick an obstruction colour first");
+        return;
+      }
+
+      if (deck.isPlacingObstruction) {
         if (!gridHasABRoad(gridKey)) {
           log.info("obstruction ignored: square has no A/B road", gridKey);
           return;
@@ -678,9 +688,8 @@ export default function SelectGridSquares() {
         ? path[path.length - 1]
         : effectiveStartKey;
 
-      const validNeighbors = getAdjacentRoadGrids(lastKey);
-      if (!validNeighbors.includes(gridKey)) {
-        log.info("click ignored: grid", gridKey, "not adjacent to", lastKey, "valid:", validNeighbors.slice(0, 5));
+      if (!pathFollowsRoad(effectiveStartKey, [...path, gridKey])) {
+        log.info("click ignored: grid", gridKey, "not connected by road to", lastKey);
         return;
       }
 

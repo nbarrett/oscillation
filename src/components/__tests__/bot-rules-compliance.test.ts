@@ -185,8 +185,13 @@ describe("Bot Rule Compliance - Extra Throw", () => {
     expect(botCode).toContain("playBotTurn(botName)")
   })
 
-  it("bot player resets extraThrow flag after using it", () => {
-    expect(botCode).toContain("setExtraThrow(false)")
+  it("bot player resets its own extra throw after using it", () => {
+    expect(botCode).toContain("extraThrowForBotRef.current = null")
+  })
+
+  it("bot player only takes an extra throw it drew itself", () => {
+    expect(botCode).toContain("extraThrowForBotRef.current === botName")
+    expect(botCode).not.toContain("getState().extraThrow")
   })
 })
 

@@ -238,6 +238,8 @@ export default function MovementOverlay() {
                         <div>↳ with A/B road: {pathDiagnostics.atExactStepsABRoad}</div>
                         <div>↳ with any road: {pathDiagnostics.atExactStepsAnyRoad}</div>
                         <div>Occupied grids: {pathDiagnostics.occupied}</div>
+                        <div>Start: {pathDiagnostics.startGridKey}</div>
+                        <div>Start inside game area: {pathDiagnostics.startInsideArea ? "yes" : "no"}</div>
                         <div>Start has road: {pathDiagnostics.startHasRoad ? "yes" : "no"}</div>
                         <div>Paths found: {pathDiagnostics.pathsFound}</div>
                       </div>

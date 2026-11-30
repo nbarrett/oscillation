@@ -157,6 +157,8 @@ interface GameState {
     occupied: number;
     pathsFound: number;
     startHasRoad: boolean;
+    startGridKey: string;
+    startInsideArea: boolean;
   } | null;
   cardDestinationKeys: string[];
   startPosition: [number, number] | null;

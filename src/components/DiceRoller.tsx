@@ -209,7 +209,7 @@ export default function DiceRoller() {
       )
     } else if (drawnDeckCard.deck === "motorway") {
       useGameStore.getState().setCardDestinationKeys(
-        listMotorwayCardMatches(drawnDeckCard as MotorwayCard, cardTrigger.gridKey),
+        listMotorwayCardMatches(drawnDeckCard as MotorwayCard, cardTrigger.gridKey, gameBounds),
       )
     }
   }, [drawnDeckCard, cardTrigger, gameBounds])
@@ -359,6 +359,8 @@ export default function DiceRoller() {
   }
 
   function handleEndTurnClick() {
+    const deck = useDeckStore.getState()
+    if (deck.isPlacingObstruction || deck.isRemovingObstruction) return
     const preStore = useGameStore.getState()
     if (preStore.movementPath.length === 0 && preStore.previewPaths.length > 0) {
       preStore.confirmPreviewPath()
@@ -461,8 +463,8 @@ export default function DiceRoller() {
         destination = resolveEdgeCard(card as EdgeCard, trigger.gridKey, gameBounds)
         matches = listEdgeCardMatches(card as EdgeCard, trigger.gridKey, gameBounds)
       } else if (card.deck === "motorway") {
-        destination = resolveMotorwayCard(card as MotorwayCard, trigger.gridKey)
-        matches = listMotorwayCardMatches(card as MotorwayCard, trigger.gridKey)
+        destination = resolveMotorwayCard(card as MotorwayCard, trigger.gridKey, gameBounds)
+        matches = listMotorwayCardMatches(card as MotorwayCard, trigger.gridKey, gameBounds)
       }
 
       useGameStore.getState().setCardDestinationKeys(matches)
@@ -545,6 +547,7 @@ export default function DiceRoller() {
     chanceDrawnRef.current = false
     doublesResolvedRef.current = false
     pendingFinishRef.current = null
+    setExtraThrow(false)
     const allVisited = [...new Set([...collectedPoiRef.current, ...visitedPoiIds])]
     collectedPoiRef.current = []
     setPendingServerUpdate(true)
@@ -638,7 +641,7 @@ export default function DiceRoller() {
           <Button
             className="gap-1.5 md:gap-2 h-8 md:h-9 px-2.5 md:px-4 text-xs md:text-sm"
             onClick={handleEndTurnClick}
-            disabled={!isMyTurn || !isPlaying || gameTurnState !== GameTurnState.DICE_ROLLED || !!cardTrigger}
+            disabled={!isMyTurn || !isPlaying || gameTurnState !== GameTurnState.DICE_ROLLED || !!cardTrigger || !!isPlacingObstruction || !!isRemovingObstruction}
           >
             <CheckCircle2 className="h-3.5 w-3.5 md:h-4 md:w-4" />
             End Turn

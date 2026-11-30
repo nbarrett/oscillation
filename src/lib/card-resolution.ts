@@ -2,7 +2,7 @@ import proj4 from "proj4"
 import { type GameBounds } from "@/lib/area-size"
 import { type EdgeCard, type MotorwayCard, type Ordinal } from "@/lib/card-decks"
 import { boundaryGridKeys, boundaryEdge } from "@/lib/deck-triggers"
-import { gridHasARoad, gridHasBRoad, motorwayJunctions, railwayStations, latLngToGridKey } from "@/lib/road-data"
+import { gridHasARoad, gridHasBRoad, isGridOutsideBounds, motorwayJunctions, railwayStations, latLngToGridKey } from "@/lib/road-data"
 
 const BNG = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs"
 
@@ -81,6 +81,11 @@ export function listEdgeCardMatches(
   return destination ? [destination] : []
 }
 
+function toLatLng(easting: number, northing: number): [number, number] {
+  const [lng, lat] = proj4(BNG, "EPSG:4326", [easting, northing])
+  return [lat, lng]
+}
+
 function bearingBetween(e1: number, n1: number, e2: number, n2: number): number {
   const dE = e2 - e1
   const dN = n2 - n1
@@ -104,7 +109,8 @@ function angleDifference(a: number, b: number): number {
 
 export function resolveMotorwayCard(
   card: MotorwayCard,
-  triggerGridKey: string
+  triggerGridKey: string,
+  gameBounds: GameBounds | null
 ): string | null {
   const [tE, tN] = gridKeyCenter(triggerGridKey)
   const targetBearing = compassToBearing(card.compass)
@@ -125,22 +131,21 @@ export function resolveMotorwayCard(
       const bearing = bearingBetween(tE, tN, p.easting, p.northing)
       const diff = angleDifference(bearing, targetBearing)
       const dist = Math.sqrt((p.easting - tE) ** 2 + (p.northing - tN) ** 2)
-      return { ...p, bearing, diff, dist }
+      return { ...p, gridKey: latLngToGridKey(...toLatLng(p.easting, p.northing)), bearing, diff, dist }
     })
-    .filter((p) => p.diff <= 45 && p.dist > 500)
+    .filter((p) => p.diff <= 45 && p.dist > 500 && !isGridOutsideBounds(p.gridKey, gameBounds))
     .sort((a, b) => a.dist - b.dist)
 
   if (candidates.length === 0) return null
 
-  const chosen = candidates[Math.min(target, candidates.length) - 1]
-  const [lng, lat] = proj4(BNG, "EPSG:4326", [chosen.easting, chosen.northing])
-  return latLngToGridKey(lat, lng)
+  return candidates[Math.min(target, candidates.length) - 1].gridKey
 }
 
 export function listMotorwayCardMatches(
   card: MotorwayCard,
-  triggerGridKey: string
+  triggerGridKey: string,
+  gameBounds: GameBounds | null
 ): string[] {
-  const destination = resolveMotorwayCard(card, triggerGridKey)
+  const destination = resolveMotorwayCard(card, triggerGridKey, gameBounds)
   return destination ? [destination] : []
 }

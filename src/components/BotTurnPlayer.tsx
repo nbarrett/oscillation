@@ -133,6 +133,7 @@ export default function BotTurnPlayer() {
   const updatePositionMutation = trpc.game.updatePosition.useMutation()
   const utils = trpc.useUtils()
   const botReturnToStartRef = useRef(false)
+  const extraThrowForBotRef = useRef<string | null>(null)
   const botCollectedPoiRef = useRef<string[]>([])
 
   const currentPicker = players[pickingPlayerIndex % players.length]
@@ -245,7 +246,7 @@ export default function BotTurnPlayer() {
         break
 
       case "extra_throw":
-        deckStore.setExtraThrow(true)
+        extraThrowForBotRef.current = botName
         applyChanceEffectMutation.mutate({
           sessionId,
           playerId,
@@ -365,7 +366,7 @@ export default function BotTurnPlayer() {
             if (card.deck === "edge" && gameBounds) {
               resolvedGridKey = resolveEdgeCard(card as EdgeCard, midResult.gridKey, gameBounds)
             } else if (card.deck === "motorway") {
-              resolvedGridKey = resolveMotorwayCard(card as MotorwayCard, midResult.gridKey)
+              resolvedGridKey = resolveMotorwayCard(card as MotorwayCard, midResult.gridKey, gameBounds)
             }
 
             if (resolvedGridKey) {
@@ -532,8 +533,8 @@ export default function BotTurnPlayer() {
       botCollectedPoiRef.current = [...new Set([...botCollectedPoiRef.current, ...visitedPoiIds])]
     }
 
-    if (useDeckStore.getState().extraThrow) {
-      useDeckStore.getState().setExtraThrow(false)
+    if (extraThrowForBotRef.current === botName) {
+      extraThrowForBotRef.current = null
       botReturnToStartRef.current = false
       if (finalDestination) {
         updatePositionMutation.mutate({
@@ -639,6 +640,12 @@ export default function BotTurnPlayer() {
         log.warn(`[BotTurnPlayer] rollDice rejected for ${botName}: ${error.message}`)
         clearTurnTimers()
         setDiceRolling(false)
+        if (error.data?.code === "CONFLICT" && isBotsTurn(botName)) {
+          const botPlayer = useGameStore.getState().players.find(p => p.name === botName)
+          const position = botPlayer?.position ?? null
+          completeBotTurn(botName, position, [], position ? [latLngToGridKey(position[0], position[1])] : undefined)
+          return
+        }
         setPendingServerUpdate(false)
         releaseBot(botName)
       },

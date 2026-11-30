@@ -98,7 +98,7 @@ export interface RoadDataCache {
   timestamp: number;
 }
 
-const STORAGE_KEY = "oscillation-road-data-v5";
+const STORAGE_KEY = "oscillation-road-data-v6";
 const STORAGE_MAX_AGE = 24 * 60 * 60 * 1000;
 
 let roadDataCache: RoadDataCache | null = null;
@@ -484,12 +484,62 @@ interface RoadGraph {
   gridNodes: Map<string, number[]>;
 }
 
+interface RoadNetwork {
+  graph: RoadGraph;
+  nodeComp: number[];
+  compGrid: string[];
+  compNeighbours: number[][];
+  gridComps: Map<string, number[]>;
+}
+
 const NODE_PRECISION = 5;
 const ENDPOINT_SNAP_METRES = 25;
 const SNAP_CELL_DEGREES = 0.0005;
 const MAX_EDGE_METRES = 150;
-const HOP_PENALTY = 8;
-const HOP_COST_METRES = 600;
+const GRID_LINE_OFFSET_METRES = 2;
+
+let roadNetwork: RoadNetwork | null = null;
+
+class MinHeap {
+  private items: Array<[number, number]> = [];
+
+  get size(): number {
+    return this.items.length;
+  }
+
+  push(item: [number, number]) {
+    const heap = this.items;
+    heap.push(item);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent][0] <= heap[i][0]) break;
+      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      i = parent;
+    }
+  }
+
+  pop(): [number, number] {
+    const heap = this.items;
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const left = i * 2 + 1;
+        const right = left + 1;
+        let smallest = i;
+        if (left < heap.length && heap[left][0] < heap[smallest][0]) smallest = left;
+        if (right < heap.length && heap[right][0] < heap[smallest][0]) smallest = right;
+        if (smallest === i) break;
+        [heap[smallest], heap[i]] = [heap[i], heap[smallest]];
+        i = smallest;
+      }
+    }
+    return top;
+  }
+}
 
 function metresBetween(a: [number, number], b: [number, number]): number {
   const dLat = (b[0] - a[0]) * 111320;
@@ -509,26 +559,48 @@ function snapCellKey(lat: number, lng: number): string {
   return `${Math.floor(lat / SNAP_CELL_DEGREES)}:${Math.floor(lng / SNAP_CELL_DEGREES)}`;
 }
 
+function gridLineCrossings(from: [number, number], to: [number, number]): number[] {
+  const [e1, n1] = proj4("EPSG:4326", BNG, [from[1], from[0]]);
+  const [e2, n2] = proj4("EPSG:4326", BNG, [to[1], to[0]]);
+  const result: number[] = [];
+  const collect = (a: number, b: number) => {
+    if (a === b) return;
+    const low = Math.min(a, b);
+    const high = Math.max(a, b);
+    for (let line = Math.floor(low / 1000) * 1000 + 1000; line <= high; line += 1000) {
+      result.push((line - a) / (b - a));
+    }
+  };
+  collect(e1, e2);
+  collect(n1, n2);
+  return result;
+}
+
 function buildRoadGraph(roads: RoadSegment[]): RoadGraph {
   const graph: RoadGraph = { coords: [], grids: [], edges: [], gridNodes: new Map() };
   const nodeIds = new Map<string, number>();
   const nodeRoads: Array<Set<number>> = [];
   const endpoints: Array<{ node: number; road: number }> = [];
 
+  const createNode = (coord: [number, number]): number => {
+    const id = graph.coords.length;
+    graph.coords.push(coord);
+    const grid = latLngToGridKey(coord[0], coord[1]);
+    graph.grids.push(grid);
+    graph.edges.push([]);
+    nodeRoads.push(new Set());
+    const list = graph.gridNodes.get(grid);
+    if (list) list.push(id);
+    else graph.gridNodes.set(grid, [id]);
+    return id;
+  };
+
   const nodeFor = (coord: [number, number], roadIdx: number): number => {
     const key = `${coord[0].toFixed(NODE_PRECISION)},${coord[1].toFixed(NODE_PRECISION)}`;
     let id = nodeIds.get(key);
     if (id === undefined) {
-      id = graph.coords.length;
+      id = createNode(coord);
       nodeIds.set(key, id);
-      graph.coords.push(coord);
-      const grid = latLngToGridKey(coord[0], coord[1]);
-      graph.grids.push(grid);
-      graph.edges.push([]);
-      nodeRoads.push(new Set());
-      const list = graph.gridNodes.get(grid);
-      if (list) list.push(id);
-      else graph.gridNodes.set(grid, [id]);
     }
     nodeRoads[id].add(roadIdx);
     return id;
@@ -541,11 +613,23 @@ function buildRoadGraph(roads: RoadSegment[]): RoadGraph {
       const id = nodeFor(coord, roadIdx);
       if (previous !== null) {
         const from = graph.coords[previous];
-        const pieces = Math.ceil(metresBetween(from, coord) / MAX_EDGE_METRES);
+        const length = metresBetween(from, coord);
+        const pieces = Math.ceil(length / MAX_EDGE_METRES);
+        const stops: Array<{ t: number; fresh: boolean }> = [];
+        for (let step = 1; step < pieces; step++) stops.push({ t: step / pieces, fresh: false });
+        if (length > 0) {
+          const dt = GRID_LINE_OFFSET_METRES / length;
+          for (const t of gridLineCrossings(from, coord)) {
+            if (t - dt <= 0 || t + dt >= 1) continue;
+            stops.push({ t: t - dt, fresh: true }, { t: t + dt, fresh: true });
+          }
+        }
+        stops.sort((a, b) => a.t - b.t);
         let last = previous;
-        for (let step = 1; step < pieces; step++) {
-          const t = step / pieces;
-          const mid = nodeFor([from[0] + (coord[0] - from[0]) * t, from[1] + (coord[1] - from[1]) * t], roadIdx);
+        for (const { t, fresh } of stops) {
+          const point: [number, number] = [from[0] + (coord[0] - from[0]) * t, from[1] + (coord[1] - from[1]) * t];
+          const mid = fresh ? createNode(point) : nodeFor(point, roadIdx);
+          nodeRoads[mid].add(roadIdx);
           addEdge(graph, last, mid);
           last = mid;
         }
@@ -577,6 +661,7 @@ function buildRoadGraph(roads: RoadSegment[]): RoadGraph {
       for (let dLng = -1; dLng <= 1; dLng++) {
         for (const other of cells.get(`${cellLat + dLat}:${cellLng + dLng}`) ?? []) {
           if (other === node || nodeRoads[other].has(road)) continue;
+          if (graph.grids[other] !== graph.grids[node] && !isCardinalNeighbor(graph.grids[other], graph.grids[node])) continue;
           const dist = metresBetween(graph.coords[node], graph.coords[other]);
           if (dist < bestDist) {
             bestDist = dist;
@@ -597,6 +682,61 @@ function ensureRoadGraph(): RoadGraph | null {
   return roadGraph;
 }
 
+function buildRoadNetwork(graph: RoadGraph): RoadNetwork {
+  const parent = graph.coords.map((_, id) => id);
+  const find = (id: number): number => {
+    let root = id;
+    while (parent[root] !== root) root = parent[root];
+    while (parent[id] !== root) {
+      const next = parent[id];
+      parent[id] = root;
+      id = next;
+    }
+    return root;
+  };
+  graph.edges.forEach((list, a) => {
+    for (const [b] of list) {
+      if (graph.grids[a] === graph.grids[b]) parent[find(a)] = find(b);
+    }
+  });
+
+  const rootComp = new Map<number, number>();
+  const nodeComp: number[] = [];
+  const compGrid: string[] = [];
+  const gridComps = new Map<string, number[]>();
+  graph.coords.forEach((_, id) => {
+    const root = find(id);
+    let comp = rootComp.get(root);
+    if (comp === undefined) {
+      comp = compGrid.length;
+      rootComp.set(root, comp);
+      compGrid.push(graph.grids[id]);
+      const list = gridComps.get(graph.grids[id]);
+      if (list) list.push(comp);
+      else gridComps.set(graph.grids[id], [comp]);
+    }
+    nodeComp.push(comp);
+  });
+
+  const neighbourSets = compGrid.map(() => new Set<number>());
+  graph.edges.forEach((list, a) => {
+    for (const [b] of list) {
+      if (graph.grids[a] !== graph.grids[b] && isCardinalNeighbor(graph.grids[a], graph.grids[b])) {
+        neighbourSets[nodeComp[a]].add(nodeComp[b]);
+      }
+    }
+  });
+
+  return { graph, nodeComp, compGrid, compNeighbours: neighbourSets.map(set => Array.from(set)), gridComps };
+}
+
+function ensureRoadNetwork(): RoadNetwork | null {
+  const graph = ensureRoadGraph();
+  if (!graph) return null;
+  if (!roadNetwork || roadNetwork.graph !== graph) roadNetwork = buildRoadNetwork(graph);
+  return roadNetwork;
+}
+
 function nearestNodeInGrids(graph: RoadGraph, point: [number, number], grids: Iterable<string>): number {
   let best = -1;
   let bestDist = Infinity;
@@ -612,114 +752,63 @@ function nearestNodeInGrids(graph: RoadGraph, point: [number, number], grids: It
   return best;
 }
 
-function routeWithinGrids(
-  graph: RoadGraph,
-  startNode: number,
-  targetGrid: string,
-  allowed: Set<string>,
-  allowHops: boolean
-): number[] | null {
-  const targetCentre = gridKeyToLatLng(targetGrid);
-  const target = graph.gridNodes.get(targetGrid)?.length
-    ? graph.gridNodes.get(targetGrid)!
-    : hopGrids(targetGrid).flatMap(grid => graph.gridNodes.get(grid) ?? []);
-  if (target.length === 0) return null;
-  const targetCost = new Map<number, number>();
-  for (const id of target) {
-    targetCost.set(id, metresBetween(graph.coords[id], targetCentre));
-  }
-
-  const dist = new Map<number, number>([[startNode, 0]]);
+function routeThroughOrderedGrids(graph: RoadGraph, startPos: [number, number], allGrids: string[]): number[] | null {
+  const count = allGrids.length;
+  const finalCentre = gridKeyToLatLng(allGrids[count - 1]);
+  const dist = new Map<number, number>();
   const prev = new Map<number, number>();
-  const heap: Array<[number, number]> = [[0, startNode]];
-  const push = (item: [number, number]) => {
-    heap.push(item);
-    let i = heap.length - 1;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (heap[parent][0] <= heap[i][0]) break;
-      [heap[parent], heap[i]] = [heap[i], heap[parent]];
-      i = parent;
-    }
-  };
-  const pop = (): [number, number] => {
-    const top = heap[0];
-    const last = heap.pop()!;
-    if (heap.length > 0) {
-      heap[0] = last;
-      let i = 0;
-      for (;;) {
-        const left = i * 2 + 1;
-        const right = left + 1;
-        let smallest = i;
-        if (left < heap.length && heap[left][0] < heap[smallest][0]) smallest = left;
-        if (right < heap.length && heap[right][0] < heap[smallest][0]) smallest = right;
-        if (smallest === i) break;
-        [heap[smallest], heap[i]] = [heap[i], heap[smallest]];
-        i = smallest;
-      }
-    }
-    return top;
-  };
+  const heap = new MinHeap();
 
-  let bestTarget = -1;
-  let bestScore = Infinity;
-  while (heap.length > 0) {
-    const [d, node] = pop();
-    if (d > (dist.get(node) ?? Infinity)) continue;
-    if (d >= bestScore) break;
-    const centreCost = targetCost.get(node);
-    if (centreCost !== undefined && d + centreCost * 2 < bestScore) {
-      bestScore = d + centreCost * 2;
-      bestTarget = node;
-    }
-    const relax = (next: number, weight: number) => {
-      const nd = d + weight;
-      if (nd < (dist.get(next) ?? Infinity)) {
-        dist.set(next, nd);
-        prev.set(next, node);
-        push([nd, next]);
+  const seed = (index: number) => {
+    for (const node of graph.gridNodes.get(allGrids[index]) ?? []) {
+      const state = node * count + index;
+      const d = metresBetween(startPos, graph.coords[node]);
+      if (d < (dist.get(state) ?? Infinity)) {
+        dist.set(state, d);
+        heap.push([d, state]);
       }
-    };
-    for (const [next, weight] of graph.edges[node]) {
-      if (allowed.has(graph.grids[next])) relax(next, weight);
     }
-    if (allowHops) {
-      for (const grid of hopGrids(graph.grids[node])) {
-        if (!allowed.has(grid)) continue;
-        for (const next of graph.gridNodes.get(grid) ?? []) {
-          if (next !== node) relax(next, metresBetween(graph.coords[node], graph.coords[next]) * HOP_PENALTY + HOP_COST_METRES);
-        }
+  };
+  seed(0);
+  if (heap.size === 0 && count > 1) seed(1);
+
+  let bestState = -1;
+  let bestScore = Infinity;
+  while (heap.size > 0) {
+    const [d, state] = heap.pop();
+    if (d > (dist.get(state) ?? Infinity)) continue;
+    if (d >= bestScore) break;
+    const node = Math.floor(state / count);
+    const index = state % count;
+    if (index === count - 1) {
+      const score = d + metresBetween(graph.coords[node], finalCentre) * 2;
+      if (score < bestScore) {
+        bestScore = score;
+        bestState = state;
+      }
+    }
+    for (const [next, weight] of graph.edges[node]) {
+      const grid = graph.grids[next];
+      const nextIndex = grid === allGrids[index] ? index : index + 1 < count && grid === allGrids[index + 1] ? index + 1 : -1;
+      if (nextIndex < 0) continue;
+      const nextState = next * count + nextIndex;
+      const nd = d + weight;
+      if (nd < (dist.get(nextState) ?? Infinity)) {
+        dist.set(nextState, nd);
+        prev.set(nextState, state);
+        heap.push([nd, nextState]);
       }
     }
   }
 
-  if (bestTarget < 0) return null;
-  const route = [bestTarget];
-  let current = bestTarget;
-  while (current !== startNode) {
-    current = prev.get(current)!;
-    route.push(current);
+  if (bestState < 0) return null;
+  const route: number[] = [];
+  let current: number | undefined = bestState;
+  while (current !== undefined) {
+    route.push(Math.floor(current / count));
+    current = prev.get(current);
   }
   return route.reverse();
-}
-
-function hopGrids(grid: string): string[] {
-  const [e, n] = grid.split("-").map(Number);
-  return [grid, `${e + 1000}-${n}`, `${e - 1000}-${n}`, `${e}-${n + 1000}`, `${e}-${n - 1000}`];
-}
-
-function withNeighbourRing(grids: string[]): Set<string> {
-  const result = new Set<string>();
-  for (const grid of grids) {
-    const [e, n] = grid.split("-").map(Number);
-    for (let de = -1000; de <= 1000; de += 1000) {
-      for (let dn = -1000; dn <= 1000; dn += 1000) {
-        result.add(`${e + de}-${n + dn}`);
-      }
-    }
-  }
-  return result;
 }
 
 export function nearestRoadPosition(lat: number, lng: number): [number, number] | null {
@@ -730,34 +819,35 @@ export function nearestRoadPosition(lat: number, lng: number): [number, number] 
 }
 
 export function roadPathThroughGrids(
-  startPos: [number, number],
-  gridKeys: string[]
+  position: [number, number],
+  gridKeys: string[],
+  startGridKey: string | null = null
 ): [number, number][] {
   if (gridKeys.length === 0) return [];
-  const finalGrid = gridKeys[gridKeys.length - 1];
-  const finalCentre = gridKeyToLatLng(finalGrid);
   const graph = ensureRoadGraph();
-  const startGrid = latLngToGridKey(startPos[0], startPos[1]);
+  const positionGrid = latLngToGridKey(position[0], position[1]);
+  const startGrid = startGridKey ?? positionGrid;
+  const startPos = startGrid === positionGrid ? position : startPositionInGrid(graph, startGrid);
   const allGrids = [startGrid, ...gridKeys].filter((g, i, arr) => i === 0 || g !== arr[i - 1]);
 
   if (graph) {
-    const startNode = nearestNodeInGrids(graph, startPos, [startGrid, gridKeys[0]]);
-    if (startNode >= 0) {
-      const allowed = new Set(allGrids);
-      const route = routeWithinGrids(graph, startNode, finalGrid, allowed, false)
-        ?? routeWithinGrids(graph, startNode, finalGrid, withNeighbourRing(allGrids), false)
-        ?? routeWithinGrids(graph, startNode, finalGrid, allowed, true);
-      if (route) {
-        const points = route.map(id => graph.coords[id]);
-        const first = points[0];
-        if (first[0] !== startPos[0] || first[1] !== startPos[1]) points.unshift(startPos);
-        if (graph.grids[route[route.length - 1]] !== finalGrid) points.push(finalCentre);
-        return points.length >= 2 ? points : [startPos, finalCentre];
-      }
+    const route = routeThroughOrderedGrids(graph, startPos, allGrids);
+    if (route) {
+      const points = route.map(id => graph.coords[id]);
+      const first = points[0];
+      if (first[0] !== startPos[0] || first[1] !== startPos[1]) points.unshift(startPos);
+      if (points.length >= 2) return points;
     }
   }
 
   return [startPos, ...allGrids.slice(1).map(gridKeyToLatLng)];
+}
+
+function startPositionInGrid(graph: RoadGraph | null, gridKey: string): [number, number] {
+  const centre = gridKeyToLatLng(gridKey);
+  if (!graph) return centre;
+  const node = nearestNodeInGrids(graph, centre, [gridKey]);
+  return node >= 0 ? graph.coords[node] : centre;
 }
 
 export function latLngToGridKey(lat: number, lng: number): string {
@@ -1084,6 +1174,82 @@ function boundsContain(
   )
 }
 
+interface SearchTree {
+  grids: string[];
+  parents: number[];
+  depths: number[];
+  firstAtGrid: Map<string, number>;
+}
+
+function stateNeighbours(network: RoadNetwork | null, ident: number | string): Array<[number | string, string]> {
+  if (network) {
+    return network.compNeighbours[ident as number].map(next => [next, network.compGrid[next]] as [number, string]);
+  }
+  return allAdjacentGrids(ident as string).map(grid => [grid, grid] as [string, string]);
+}
+
+function gridOnChain(tree: SearchTree, index: number, grid: string): boolean {
+  let current = index;
+  while (current >= 0) {
+    if (tree.grids[current] === grid) return true;
+    current = tree.parents[current];
+  }
+  return false;
+}
+
+function searchGrids(
+  startGridKey: string,
+  maxSteps: number,
+  excludeKeys: Set<string>,
+  gameBounds: GameBounds | null,
+  stopAtGrid: string | null = null
+): SearchTree {
+  const network = roadDataCache ? ensureRoadNetwork() : null;
+  const tree: SearchTree = { grids: [], parents: [], depths: [], firstAtGrid: new Map() };
+  const seen = new Set<number | string>();
+  const idents: Array<number | string> = [];
+  const startIdents: Array<number | string> = network ? network.gridComps.get(startGridKey) ?? [] : [startGridKey];
+  for (const ident of startIdents) {
+    seen.add(ident);
+    idents.push(ident);
+    tree.grids.push(startGridKey);
+    tree.parents.push(-1);
+    tree.depths.push(0);
+  }
+  if (startIdents.length > 0) tree.firstAtGrid.set(startGridKey, 0);
+
+  let head = 0;
+  while (head < idents.length) {
+    const index = head++;
+    const depth = tree.depths[index];
+    if (depth >= maxSteps) continue;
+    for (const [next, grid] of stateNeighbours(network, idents[index])) {
+      if (seen.has(next) || excludeKeys.has(grid)) continue;
+      if (isGridOutsideBounds(grid, gameBounds)) continue;
+      if (gridOnChain(tree, index, grid)) continue;
+      seen.add(next);
+      const created = idents.length;
+      idents.push(next);
+      tree.grids.push(grid);
+      tree.parents.push(index);
+      tree.depths.push(depth + 1);
+      if (!tree.firstAtGrid.has(grid)) tree.firstAtGrid.set(grid, created);
+      if (grid === stopAtGrid) return tree;
+    }
+  }
+  return tree;
+}
+
+function pathFromTree(tree: SearchTree, index: number): string[] {
+  const path: string[] = [];
+  let current = index;
+  while (tree.parents[current] >= 0) {
+    path.unshift(tree.grids[current]);
+    current = tree.parents[current];
+  }
+  return path;
+}
+
 export function getAdjacentRoadGrids(gridKey: string): string[] {
   if (!roadDataCache) {
     return allAdjacentGrids(gridKey)
@@ -1092,10 +1258,39 @@ export function getAdjacentRoadGrids(gridKey: string): string[] {
   const cached = neighborArrayCache.get(gridKey)
   if (cached) return cached
 
-  const linked = roadDataCache.gridAdjacency.get(gridKey)
-  const result = linked ? Array.from(linked) : []
-  neighborArrayCache.set(gridKey, result)
-  return result
+  const network = ensureRoadNetwork()
+  const result = new Set<string>()
+  for (const comp of network?.gridComps.get(gridKey) ?? []) {
+    for (const next of network!.compNeighbours[comp]) result.add(network!.compGrid[next])
+  }
+  const list = Array.from(result)
+  neighborArrayCache.set(gridKey, list)
+  return list
+}
+
+export function pathFollowsRoad(startGridKey: string, gridKeys: string[]): boolean {
+  if (!roadDataCache) {
+    let previous = startGridKey;
+    for (const key of gridKeys) {
+      if (!isCardinalNeighbor(previous, key)) return false;
+      previous = key;
+    }
+    return true;
+  }
+  const network = ensureRoadNetwork();
+  if (!network) return false;
+  let current = new Set<number>(network.gridComps.get(startGridKey) ?? []);
+  for (const key of gridKeys) {
+    const next = new Set<number>();
+    for (const comp of current) {
+      for (const neighbour of network.compNeighbours[comp]) {
+        if (network.compGrid[neighbour] === key) next.add(neighbour);
+      }
+    }
+    if (next.size === 0) return false;
+    current = next;
+  }
+  return true;
 }
 
 function allAdjacentGrids(gridKey: string): string[] {
@@ -1114,7 +1309,6 @@ export function reachableRoadGrids(
   excludeKeys: Set<string> = new Set(),
   gameBounds: GameBounds | null = null
 ): Map<string, number> {
-  const visited = new Map<string, number>();
   const hasCache = roadDataCache !== null;
   const startHasRoad = hasCache ? roadDataCache!.gridSquaresWithABRoads.has(startGridKey) : false;
   const abRoadCount = hasCache ? roadDataCache!.gridSquaresWithABRoads.size : 0;
@@ -1122,25 +1316,11 @@ export function reachableRoadGrids(
   const startNeighbors = getAdjacentRoadGrids(startGridKey);
   log.debug(`reachableRoadGrids: start=${startGridKey} maxSteps=${maxSteps} excludeKeys=${excludeKeys.size} roadDataLoaded=${hasCache} abRoads=${abRoadCount} adjEntries=${adjCount} startHasRoad=${startHasRoad} startNeighbors=${startNeighbors.length} [${startNeighbors.slice(0, 4).join(", ")}]`);
 
-  const queue: Array<{ key: string; depth: number }> = [{ key: startGridKey, depth: 0 }];
-  visited.set(startGridKey, 0);
-  let head = 0
-
-  while (head < queue.length) {
-    const current = queue[head++]
-    if (current.depth >= maxSteps) continue;
-
-    const neighbors = getAdjacentRoadGrids(current.key);
-
-    for (const neighbor of neighbors) {
-      if (visited.has(neighbor) || excludeKeys.has(neighbor)) continue;
-      if (isGridOutsideBounds(neighbor, gameBounds)) continue;
-      visited.set(neighbor, current.depth + 1);
-      queue.push({ key: neighbor, depth: current.depth + 1 });
-    }
+  const tree = searchGrids(startGridKey, maxSteps, excludeKeys, gameBounds);
+  const visited = new Map<string, number>();
+  for (const [grid, index] of tree.firstAtGrid) {
+    if (grid !== startGridKey) visited.set(grid, tree.depths[index]);
   }
-
-  visited.delete(startGridKey);
   log.debug(`reachableRoadGrids: found ${visited.size} reachable grids from ${startGridKey} in ${maxSteps} steps`);
   return visited;
 }
@@ -1152,38 +1332,10 @@ export function shortestPath(
   excludeKeys: Set<string> = new Set(),
   gameBounds: GameBounds | null = null
 ): string[] | null {
-  const cameFrom = new Map<string, string>();
-  const queue: Array<{ key: string; depth: number }> = [{ key: startGridKey, depth: 0 }];
-  const visited = new Set<string>([startGridKey]);
-  let head = 0
-
-  while (head < queue.length) {
-    const current = queue[head++]
-    if (current.key === targetGridKey && current.depth > 0) {
-      const path: string[] = [];
-      let step = targetGridKey;
-      while (step !== startGridKey) {
-        path.unshift(step);
-        const prev = cameFrom.get(step);
-        if (!prev) break;
-        step = prev;
-      }
-      return path;
-    }
-    if (current.depth >= maxSteps) continue;
-
-    const neighbors = getAdjacentRoadGrids(current.key);
-
-    for (const neighbor of neighbors) {
-      if (visited.has(neighbor) || excludeKeys.has(neighbor)) continue;
-      if (isGridOutsideBounds(neighbor, gameBounds)) continue;
-      visited.add(neighbor);
-      cameFrom.set(neighbor, current.key);
-      queue.push({ key: neighbor, depth: current.depth + 1 });
-    }
-  }
-
-  return null;
+  if (targetGridKey === startGridKey) return null;
+  const tree = searchGrids(startGridKey, maxSteps, excludeKeys, gameBounds, targetGridKey);
+  const index = tree.firstAtGrid.get(targetGridKey);
+  return index === undefined ? null : pathFromTree(tree, index);
 }
 
 export function pathsAtExactSteps(
@@ -1192,143 +1344,12 @@ export function pathsAtExactSteps(
   excludeKeys: Set<string> = new Set(),
   gameBounds: GameBounds | null = null
 ): string[][] {
-  const cameFrom = new Map<string, string>()
-  const depth = new Map<string, number>([[startGridKey, 0]])
-  const queue = [startGridKey]
-  let head = 0
-
-  while (head < queue.length) {
-    const current = queue[head++]
-    const currentDepth = depth.get(current)!
-    if (currentDepth >= exactSteps) continue
-
-    const neighbors = getAdjacentRoadGrids(current)
-    for (const neighbor of neighbors) {
-      if (depth.has(neighbor) || excludeKeys.has(neighbor)) continue
-      if (isGridOutsideBounds(neighbor, gameBounds)) continue
-      depth.set(neighbor, currentDepth + 1)
-      cameFrom.set(neighbor, current)
-      queue.push(neighbor)
-    }
-  }
-
-  const paths: string[][] = []
-  for (const [key, steps] of depth) {
-    if (steps !== exactSteps) continue
-    const path: string[] = []
-    let step = key
-    while (step !== startGridKey) {
-      path.unshift(step)
-      const prev = cameFrom.get(step)
-      if (!prev) break
-      step = prev
-    }
-    if (path.length === exactSteps) paths.push(path)
-  }
-  return paths
-}
-
-export function exactStepEndpoints(
-  startGridKey: string,
-  exactSteps: number,
-  excludeKeys: Set<string> = new Set()
-): Set<string> {
-  const endpoints = new Set<string>();
-  const hasRoads = isRoadDataLoaded();
-  const visited = new Set<string>([startGridKey]);
-
-  function dfs(key: string, depth: number) {
-    if (depth === exactSteps) {
-      endpoints.add(key);
-      return;
-    }
-
-    const neighbors = hasRoads
-      ? getAdjacentRoadGrids(key)
-      : allAdjacentGrids(key);
-
-    for (const neighbor of neighbors) {
-      if (visited.has(neighbor) || excludeKeys.has(neighbor)) continue;
-      visited.add(neighbor);
-      dfs(neighbor, depth + 1);
-      visited.delete(neighbor);
-    }
-  }
-
-  dfs(startGridKey, 0);
-  return endpoints;
-}
-
-export function findExactPath(
-  startGridKey: string,
-  targetGridKey: string,
-  exactSteps: number,
-  excludeKeys: Set<string> = new Set()
-): string[] | null {
-  const hasRoads = isRoadDataLoaded();
-  const visited = new Set<string>([startGridKey]);
-  const path: string[] = [];
-
-  function dfs(key: string, depth: number): boolean {
-    if (depth === exactSteps) {
-      return key === targetGridKey;
-    }
-
-    const neighbors = hasRoads
-      ? getAdjacentRoadGrids(key)
-      : allAdjacentGrids(key);
-
-    for (const neighbor of neighbors) {
-      if (visited.has(neighbor) || excludeKeys.has(neighbor)) continue;
-      visited.add(neighbor);
-      path.push(neighbor);
-      if (dfs(neighbor, depth + 1)) return true;
-      path.pop();
-      visited.delete(neighbor);
-    }
-    return false;
-  }
-
-  if (dfs(startGridKey, 0)) {
-    return [...path];
-  }
-  return null;
-}
-
-export function allPathsToEndpoints(
-  startGridKey: string,
-  exactSteps: number,
-  excludeKeys: Set<string> = new Set(),
-  maxPaths = 200
-): string[][] {
+  const tree = searchGrids(startGridKey, exactSteps, excludeKeys, gameBounds);
   const paths: string[][] = [];
-  const hasRoads = isRoadDataLoaded();
-  const visited = new Set<string>([startGridKey]);
-  const currentPath: string[] = [];
-
-  function dfs(key: string, depth: number): boolean {
-    if (paths.length >= maxPaths) return true;
-    if (depth === exactSteps) {
-      paths.push([...currentPath]);
-      return false;
-    }
-
-    const neighbors = hasRoads
-      ? getAdjacentRoadGrids(key)
-      : allAdjacentGrids(key);
-
-    for (const neighbor of neighbors) {
-      if (visited.has(neighbor) || excludeKeys.has(neighbor)) continue;
-      visited.add(neighbor);
-      currentPath.push(neighbor);
-      if (dfs(neighbor, depth + 1)) return true;
-      currentPath.pop();
-      visited.delete(neighbor);
-    }
-    return false;
+  for (const [grid, index] of tree.firstAtGrid) {
+    if (grid === startGridKey || tree.depths[index] !== exactSteps) continue;
+    paths.push(pathFromTree(tree, index));
   }
-
-  dfs(startGridKey, 0);
   return paths;
 }
 
