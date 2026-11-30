@@ -219,15 +219,16 @@ export default function BotTurnPlayer() {
     releaseBot(botName)
   }
 
-  function processBotCardEffect(botName: string, card: ChanceCard) {
-    if (!sessionId || !playerId) return
+  function processBotCardEffect(botName: string, card: ChanceCard): Promise<unknown> | null {
+    if (!sessionId || !playerId) return null
+    let request: Promise<unknown> | null = null
 
     const deckStore = useDeckStore.getState()
     const effect = card.effect
 
     switch (effect.type) {
       case "miss_turn":
-        applyChanceEffectMutation.mutate({
+        request = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "miss_turn",
@@ -237,7 +238,7 @@ export default function BotTurnPlayer() {
         break
 
       case "return_to_start":
-        applyChanceEffectMutation.mutate({
+        request = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "return_to_start",
@@ -247,7 +248,7 @@ export default function BotTurnPlayer() {
 
       case "extra_throw":
         extraThrowForBotRef.current = botName
-        applyChanceEffectMutation.mutate({
+        request = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "extra_throw",
@@ -255,7 +256,7 @@ export default function BotTurnPlayer() {
         break
 
       case "shortcut_token":
-        applyChanceEffectMutation.mutate({
+        request = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "shortcut_token",
@@ -290,6 +291,7 @@ export default function BotTurnPlayer() {
         break
       }
     }
+    return request
   }
 
   function findBotMidMovementTrigger(
@@ -503,9 +505,12 @@ export default function BotTurnPlayer() {
       drawDeckCardMutation.mutate(
         { sessionId, playerId, deckType: "chance" },
         {
-          onSuccess: (result) => {
+          onSuccess: async (result) => {
             if (result?.card && result.card.deck === "chance") {
-              processBotCardEffect(botName, result.card as ChanceCard)
+              const request = processBotCardEffect(botName, result.card as ChanceCard)
+              if (request) {
+                await request.catch((error: unknown) => log.error("applyChanceEffect failed", error))
+              }
             }
             completeBotTurn(botName, finalDestination, visitedPoiIds, movePath)
           },

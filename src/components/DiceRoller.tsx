@@ -22,6 +22,7 @@ import GridSelectionButton from "./GridSelectionButton"
 import CardDrawDialog from "./CardDrawDialog"
 import TokenCollectedDialog, { type TokenCollection } from "./TokenCollectedDialog"
 import { cn } from "@/lib/cn"
+import { log } from "@/lib/utils"
 import { useShallow } from "zustand/react/shallow"
 
 const CATEGORY_TO_COLOUR: Record<string, string> = {
@@ -411,17 +412,18 @@ export default function DiceRoller() {
     setHasRolled(false)
   }
 
-  function handleDeckCardClose() {
+  async function handleDeckCardClose() {
     const deckState = useDeckStore.getState()
     const card = deckState.drawnDeckCard
     const trigger = useGameStore.getState().cardTrigger
     const effect = chanceEffectOf(card)
     clearDrawnCard()
 
+    let chanceRequest: Promise<unknown> | null = null
     if (card && card.deck === "chance" && sessionId && playerId) {
       const chance = card as ChanceCard
       if (chance.effect.type === "miss_turn") {
-        applyChanceEffectMutation.mutate({
+        chanceRequest = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "miss_turn",
@@ -430,7 +432,7 @@ export default function DiceRoller() {
         const name = useGameStore.getState().currentPlayerName
         if (name) setMissedTurns(name, chance.effect.turns)
       } else if (chance.effect.type === "return_to_start") {
-        applyChanceEffectMutation.mutate({
+        chanceRequest = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "return_to_start",
@@ -441,19 +443,23 @@ export default function DiceRoller() {
           useGameStore.getState().updatePlayerPosition(name, start)
         }
       } else if (chance.effect.type === "shortcut_token") {
-        applyChanceEffectMutation.mutate({
+        chanceRequest = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "shortcut_token",
           shortcutColor: chance.effect.color,
         })
       } else if (chance.effect.type === "extra_throw") {
-        applyChanceEffectMutation.mutate({
+        chanceRequest = applyChanceEffectMutation.mutateAsync({
           sessionId,
           playerId,
           effectType: "extra_throw",
         })
       }
+    }
+
+    if (chanceRequest) {
+      await chanceRequest.catch((error: unknown) => log.error("applyChanceEffect failed", error))
     }
 
     if (trigger && card && (card.deck === "edge" || card.deck === "motorway")) {
