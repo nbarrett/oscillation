@@ -14,6 +14,8 @@ const RATE_LIMIT_PAUSE_MS = 5000;
 const RATE_LIMIT_MAX_PAUSE_MS = 30000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const DB_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_MEMORY_TILES = 400;
+const MAX_MEMORY_AREAS = 12;
 const DB_CACHE_RETRY_MS = 10 * 60 * 1000;
 const DB_CACHE_VERSION = "v1";
 const JUNCTION_LINK_METRES = 60;
@@ -75,6 +77,16 @@ let pausedUntil = 0;
 let consecutiveRateLimits = 0;
 let requestsSent = 0;
 let dbCacheDisabledUntil = 0;
+
+function remember<T>(cache: Map<string, T>, key: string, value: T, limit: number): void {
+  cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest == null) break;
+    cache.delete(oldest);
+  }
+}
 
 export function osRoadsAvailable(): boolean {
   return Boolean(process.env.OS_MAPS_API_KEY);
@@ -279,7 +291,7 @@ function cachedTile(layer: Layer, tile: Bounds, key: string): Promise<WfsFeature
   if (pending) return pending;
   const promise = fetchTile(layer, tile, key)
     .then((features) => {
-      tileCache.set(tileKey, { features, timestamp: Date.now() });
+      remember(tileCache, tileKey, { features, timestamp: Date.now() }, MAX_MEMORY_TILES);
       storeTile(tileKey, features);
       return features;
     })
@@ -300,7 +312,7 @@ async function layerFeatures(layer: Layer, bounds: Bounds, key: string): Promise
     .filter((tileKey) => !memoryTile(tileKey) && !tileInFlight.has(tileKey));
   const stored = await storedTiles(missing);
   for (const [tileKey, features] of stored) {
-    tileCache.set(tileKey, { features, timestamp: Date.now() });
+    remember(tileCache, tileKey, { features, timestamp: Date.now() }, MAX_MEMORY_TILES);
   }
   const tileFeatures = await Promise.all(tiles.map((tile) => cachedTile(layer, tile, key)));
   const seen = new Set<unknown>();
@@ -447,7 +459,7 @@ export async function osRoadData(bounds: Bounds): Promise<OsRoadData> {
 
   const promise = fetchFromOs(bounds, key)
     .then((data) => {
-      areaCache.set(keyForArea, { data, timestamp: Date.now() });
+      remember(areaCache, keyForArea, { data, timestamp: Date.now() }, MAX_MEMORY_AREAS);
       return data;
     })
     .finally(() => areaInFlight.delete(keyForArea));
