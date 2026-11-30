@@ -500,7 +500,7 @@ export default function GamePage() {
                         </Button>
                       </div>
                     )}
-                    <GameSettingsGrid className="grid-cols-2 gap-2" />
+                    <GameSettingsGrid className="grid-cols-1 gap-4" />
                   </div>
                 )}
               </div>
