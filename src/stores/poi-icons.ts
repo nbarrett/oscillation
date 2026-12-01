@@ -8,6 +8,12 @@ export const POI_COLOURS = {
   school: "#16a34a",
 } as const;
 
+export function colouredSvg(svgTemplate: string, colour: string, size: number): string {
+  return svgTemplate
+    .replace(/currentColor/g, colour)
+    .replace(/<svg /, `<svg width="${size}" height="${size}" `);
+}
+
 export enum PubIconStyle {
   BEER_MUG = "BEER_MUG",
   PINT_GLASS = "PINT_GLASS",

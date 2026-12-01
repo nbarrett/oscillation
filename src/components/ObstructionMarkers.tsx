@@ -5,25 +5,15 @@ import { useMap } from "react-leaflet"
 import L from "leaflet"
 import { useDeckStore } from "@/stores/deck-store"
 import { usePoiSettingsStore } from "@/stores/poi-settings-store"
-import { OBSTRUCTION_ICON_OPTIONS } from "@/stores/poi-icons"
+import { OBSTRUCTION_ICON_OPTIONS, colouredSvg } from "@/stores/poi-icons"
 import { gridKeyToCenter } from "@/lib/grid-polygon"
-import { type ObstructionColor } from "@/lib/card-decks"
-
-const OBSTRUCTION_COLORS: Record<ObstructionColor, string> = {
-  blue: "#3b82f6",
-  yellow: "#eab308",
-  green: "#22c55e",
-}
+import { obstructionType } from "@/lib/card-decks"
 
 const ICON_SIZE = 48
 
 function buildIcon(svgTemplate: string, colour: string): L.DivIcon {
-  const coloured = svgTemplate
-    .replace(/currentColor/g, colour)
-    .replace(/<svg /, `<svg width="${ICON_SIZE}" height="${ICON_SIZE}" `)
-
   return L.divIcon({
-    html: coloured,
+    html: colouredSvg(svgTemplate, colour, ICON_SIZE),
     className: "pub-marker-icon",
     iconSize: [ICON_SIZE, ICON_SIZE],
     iconAnchor: [ICON_SIZE / 2, ICON_SIZE / 2],
@@ -55,11 +45,11 @@ export default function ObstructionMarkers() {
     const svgSource = iconDetailMode === "simple" ? iconOption.simpleSvg : iconOption.svg
 
     for (const obstruction of obstructions) {
-      const colour = OBSTRUCTION_COLORS[obstruction.color]
-      const icon = buildIcon(svgSource, colour)
+      const type = obstructionType(obstruction.color)
+      const icon = buildIcon(svgSource, type.hex)
       const center = gridKeyToCenter(obstruction.gridKey)
       const marker = L.marker(center, { icon })
-      marker.bindTooltip(`${obstruction.color} obstruction`, { direction: "top", offset: [0, -10], className: "poi-tooltip" })
+      marker.bindTooltip(`${type.label} roadblock: no one can drive through this square`, { direction: "top", offset: [0, -10], className: "poi-tooltip" })
       group.addLayer(marker)
     }
 

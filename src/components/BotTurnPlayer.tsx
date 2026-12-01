@@ -19,6 +19,9 @@ import { type GameBounds } from "@/lib/area-size"
 import { type DeckType, type ChanceCard, type EdgeCard, type MotorwayCard } from "@/lib/card-decks"
 import { useShallow } from "zustand/react/shallow"
 
+const BOT_TURN_CHECK_ATTEMPTS = 8
+const BOT_TURN_CHECK_INTERVAL_MS = 1500
+
 function randomItem<T>(items: readonly T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
@@ -645,14 +648,9 @@ export default function BotTurnPlayer() {
         log.warn(`[BotTurnPlayer] rollDice rejected for ${botName}: ${error.message}`)
         clearTurnTimers()
         setDiceRolling(false)
-        if (error.data?.code === "CONFLICT" && isBotsTurn(botName)) {
-          const botPlayer = useGameStore.getState().players.find(p => p.name === botName)
-          const position = botPlayer?.position ?? null
-          completeBotTurn(botName, position, [], position ? [latLngToGridKey(position[0], position[1])] : undefined)
-          return
-        }
         setPendingServerUpdate(false)
         releaseBot(botName)
+        void utils.game.state.invalidate()
       },
     })
 
@@ -675,14 +673,44 @@ export default function BotTurnPlayer() {
     clearTurnTimers()
   })
 
-  const startBotTurn = useEffectEvent((botName: string, resuming: boolean) => {
-    scheduleForBot(botName, 900, () => {
-      if (resuming) {
-        resumeBotMove(botName)
-      } else {
-        playBotTurn(botName)
+  async function serverAgreesBotsTurn(botName: string, resuming: boolean): Promise<boolean> {
+    if (!sessionId) return false
+    try {
+      const server = await utils.game.state.fetch({ sessionId }, { staleTime: 0 })
+      if (!server || server.phase !== "playing") return false
+      const serverPlayer = server.players[server.currentTurn]
+      if (serverPlayer?.name !== botName) return false
+      return resuming ? server.dice1 !== null : server.dice1 === null
+    } catch (error) {
+      log.warn(`[BotTurnPlayer] could not check server turn for ${botName}:`, error)
+      return false
+    }
+  }
+
+  function confirmThenPlay(botName: string, resuming: boolean, attempt: number) {
+    void serverAgreesBotsTurn(botName, resuming).then((agreed) => {
+      if (!isBotsTurn(botName)) return
+      if (agreed) {
+        if (resuming) {
+          resumeBotMove(botName)
+        } else {
+          playBotTurn(botName)
+        }
+        return
       }
+      if (attempt < BOT_TURN_CHECK_ATTEMPTS) {
+        log.info(`[BotTurnPlayer] server does not show ${botName} ready yet, checking again (attempt ${attempt})`)
+        scheduleForBot(botName, BOT_TURN_CHECK_INTERVAL_MS, () => confirmThenPlay(botName, resuming, attempt + 1))
+        return
+      }
+      log.warn(`[BotTurnPlayer] server never confirmed ${botName}'s turn, standing the bot down`)
+      releaseBot(botName)
+      void utils.game.state.invalidate()
     })
+  }
+
+  const startBotTurn = useEffectEvent((botName: string, resuming: boolean) => {
+    scheduleForBot(botName, 900, () => confirmThenPlay(botName, resuming, 1))
   })
 
   useEffect(() => {

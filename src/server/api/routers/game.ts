@@ -7,7 +7,7 @@ import { AREA_SIZES, DEFAULT_AREA_SIZE, areaSizeBounds, isWithinBounds, type Are
 import { snapToGridCenter } from "@/lib/road-data"
 import { validatePoiCoverage, fetchPoiCandidates, prewarmPoiCandidates } from "@/server/overpass"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
-import { EDGE_DECK, MOTORWAY_DECK, CHANCE_DECK, shuffleDeck, cardById, shortcutTokenKey, type ObstructionToken } from "@/lib/card-decks"
+import { EDGE_DECK, MOTORWAY_DECK, CHANCE_DECK, shuffleDeck, cardById, shortcutTokenKey, OBSTRUCTIONS_PER_COLOUR, type ObstructionToken } from "@/lib/card-decks"
 import { log } from "@/lib/utils"
 
 const UNNAMED_POI_LABELS: Record<string, string> = {
@@ -902,8 +902,8 @@ export const gameRouter = createTRPCRouter({
       const playerColorCount = obstructions.filter(
         (o) => o.placedByPlayerId === input.playerId && o.color === input.color
       ).length
-      if (playerColorCount >= 3) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Maximum 3 obstructions per color per player." })
+      if (playerColorCount >= OBSTRUCTIONS_PER_COLOUR) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Maximum ${OBSTRUCTIONS_PER_COLOUR} obstructions per colour per player.` })
       }
 
       const token: ObstructionToken = {

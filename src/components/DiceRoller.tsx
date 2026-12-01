@@ -14,7 +14,7 @@ import { useDeckStore } from "@/stores/deck-store"
 import { detectPoiVisits } from "@/lib/poi-detection"
 import { POI_CATEGORY_LABELS, type PoiCategory } from "@/lib/poi-categories"
 import { type ChanceCard, type DeckType, type EdgeCard, type MotorwayCard } from "@/lib/card-decks"
-import { listEdgeCardMatches, listMotorwayCardMatches, resolveEdgeCard, resolveMotorwayCard } from "@/lib/card-resolution"
+import { cardDestinationName, listEdgeCardMatches, listMotorwayCardMatches, resolveEdgeCard, resolveMotorwayCard } from "@/lib/card-resolution"
 import { cardTriggerForPath, chanceEffectOf, doublesObstructionMode, shouldGrantExtraThrow } from "@/lib/turn-resolution"
 import { Button } from "@/components/ui/button"
 import { DiceDisplay } from "@/components/ui/dice"
@@ -81,9 +81,11 @@ export default function DiceRoller() {
     setMissedTurns,
     isPlacingObstruction,
     isRemovingObstruction,
-  } = useDeckStore(useShallow((s) => ({ missedTurns: s.missedTurns, decrementMissedTurns: s.decrementMissedTurns, drawnDeckCard: s.drawnDeckCard, queueDraw: s.queueDraw, processNextDraw: s.processNextDraw, clearDrawnCard: s.clearDrawnCard, setExtraThrow: s.setExtraThrow, setDrawnDeckCard: s.setDrawnDeckCard, setPlacingObstruction: s.setPlacingObstruction, setRemovingObstruction: s.setRemovingObstruction, setMissedTurns: s.setMissedTurns, isPlacingObstruction: s.isPlacingObstruction, isRemovingObstruction: s.isRemovingObstruction })))
+    savingObstruction,
+  } = useDeckStore(useShallow((s) => ({ missedTurns: s.missedTurns, decrementMissedTurns: s.decrementMissedTurns, drawnDeckCard: s.drawnDeckCard, queueDraw: s.queueDraw, processNextDraw: s.processNextDraw, clearDrawnCard: s.clearDrawnCard, setExtraThrow: s.setExtraThrow, setDrawnDeckCard: s.setDrawnDeckCard, setPlacingObstruction: s.setPlacingObstruction, setRemovingObstruction: s.setRemovingObstruction, setMissedTurns: s.setMissedTurns, isPlacingObstruction: s.isPlacingObstruction, isRemovingObstruction: s.isRemovingObstruction, savingObstruction: s.savingObstruction })))
 
   const [localRolling, setRolling] = useState(false)
+  const [checkingTurn, setCheckingTurn] = useState(false)
   const isRolling = localRolling || storeDiceRolling
   const [hasRolled, setHasRolled] = useState(diceValues !== null || storeDiceRolling)
   const [dice1Value, setDice1Value] = useState(diceValues?.[0] ?? 1)
@@ -188,7 +190,7 @@ export default function DiceRoller() {
 
   const resumePendingFinish = useEffectEvent(() => {
     if (!isMyTurn) return
-    if (isPlacingObstruction || isRemovingObstruction) return
+    if (isPlacingObstruction || isRemovingObstruction || savingObstruction) return
     const pending = pendingFinishRef.current
     if (!pending) return
     pendingFinishRef.current = null
@@ -197,7 +199,7 @@ export default function DiceRoller() {
 
   useEffect(() => {
     resumePendingFinish()
-  }, [isMyTurn, isPlacingObstruction, isRemovingObstruction])
+  }, [isMyTurn, isPlacingObstruction, isRemovingObstruction, savingObstruction])
 
   useEffect(() => {
     if (!drawnDeckCard || !cardTrigger) {
@@ -216,8 +218,50 @@ export default function DiceRoller() {
   }, [drawnDeckCard, cardTrigger, gameBounds])
 
   function rollDice() {
-    if (isRolling) return
+    if (isRolling || checkingTurn) return
+    const sid = useGameStore.getState().sessionId
+    const pid = useGameStore.getState().playerId
+    if (!sid || !pid) return
+    setCheckingTurn(true)
+    utils.game.state.fetch({ sessionId: sid }, { staleTime: 0 })
+      .then((server) => {
+        const serverPlayer = server ? server.players[server.currentTurn] : null
+        if (!server || server.phase !== "playing" || serverPlayer?.id !== pid) {
+          log.warn("roll refused: server says it is", serverPlayer?.name ?? "nobody", "to play, not", localPlayerName)
+          addNotification(`Hold on, it's ${serverPlayer?.name ?? "someone else"}'s turn on the server. Catching up now.`, "info")
+          resyncWithServer()
+          return
+        }
+        if (server.dice1 !== null) {
+          log.warn("roll refused: server already has dice for this turn", server.dice1, server.dice2)
+          addNotification("You've already rolled this turn. Catching up now.", "info")
+          resyncWithServer()
+          return
+        }
+        startRoll()
+      })
+      .catch((error: unknown) => {
+        log.warn("roll refused: could not check turn with server", error)
+        addNotification("Couldn't reach the game server. Try rolling again.", "error")
+      })
+      .finally(() => setCheckingTurn(false))
+  }
 
+  function resyncWithServer() {
+    const store = useGameStore.getState()
+    store.setPendingServerUpdate(false)
+    void utils.game.state.invalidate()
+  }
+
+  function undoLocalRoll() {
+    const store = useGameStore.getState()
+    store.setDiceValues(null)
+    store.setGameTurnState(GameTurnState.ROLL_DICE)
+    setHasRolled(false)
+    resyncWithServer()
+  }
+
+  function startRoll() {
     if (currentPlayerName && (missedTurns[currentPlayerName] ?? 0) > 0) {
       addNotification(isMyTurn ? "You must miss this turn!" : `${currentPlayerName} must miss this turn!`, "info")
       decrementMissedTurns(currentPlayerName)
@@ -269,14 +313,29 @@ export default function DiceRoller() {
           onSuccess: () => {
             void utils.game.state.invalidate()
           },
-          onError: () => {
-            useGameStore.getState().setPendingServerUpdate(false)
+          onError: (error) => {
+            log.warn("rollDice rejected by server:", error.message)
+            addNotification(`The server didn't accept that roll: ${error.message}`, "error")
+            undoLocalRoll()
           },
         })
       } else {
         store.setPendingServerUpdate(false)
       }
     }, 700)
+  }
+
+  function deckCardOutcome(): string | null {
+    if (!drawnDeckCard || !cardTrigger || drawnDeckCard.deck === "chance") return null
+    const destination = drawnDeckCard.deck === "edge"
+      ? (gameBounds ? resolveEdgeCard(drawnDeckCard as EdgeCard, cardTrigger.gridKey, gameBounds) : null)
+      : resolveMotorwayCard(drawnDeckCard as MotorwayCard, cardTrigger.gridKey, gameBounds)
+    if (!destination) return "No square on the board matches this card, so you carry on with your move as normal."
+    const remaining = (diceResult ?? 0) - cardTrigger.stepsUsed
+    const placeName = cardDestinationName(drawnDeckCard as EdgeCard | MotorwayCard, destination)
+    return remaining > 0
+      ? `This moves you to ${placeName}, highlighted on the map. You then have ${remaining} ${remaining === 1 ? "move" : "moves"} left to use from there.`
+      : `This moves you to ${placeName}, highlighted on the map. You will have used all ${diceResult ?? 0} moves, so your turn ends there.`
   }
 
   function notifyPoiVisits(visitedPoiIds: string[], visits: ReturnType<typeof detectPoiVisits>) {
@@ -341,15 +400,15 @@ export default function DiceRoller() {
       pendingFinishRef.current = { destination, visitedPoiIds, currentPath }
       if (obstructionMode === "place") {
         setPlacingObstruction("pick")
-        addNotification("Doubles 1-4: place an obstruction on an A or B road", "info")
+        addNotification("Double 1-4: place an obstruction to block an A or B road", "info")
       } else {
         setRemovingObstruction("any")
-        addNotification("Doubles 5-6: tap an obstruction to remove it, or skip", "info")
+        addNotification("Double 5 or 6: you may remove an obstruction from the map", "info")
       }
       return
     }
 
-    if (visitedPoiIds.length > 0 && !chanceDrawnRef.current) {
+    if (collectedPoiRef.current.length > 0 && !chanceDrawnRef.current) {
       chanceDrawnRef.current = true
       pendingFinishRef.current = { destination, visitedPoiIds, currentPath }
       requestDeckDraw("chance")
@@ -361,7 +420,7 @@ export default function DiceRoller() {
 
   function handleEndTurnClick() {
     const deck = useDeckStore.getState()
-    if (deck.isPlacingObstruction || deck.isRemovingObstruction) return
+    if (deck.isPlacingObstruction || deck.isRemovingObstruction || deck.savingObstruction) return
     const preStore = useGameStore.getState()
     if (preStore.movementPath.length === 0 && preStore.previewPaths.length > 0) {
       preStore.confirmPreviewPath()
@@ -479,7 +538,14 @@ export default function DiceRoller() {
       if (destination) {
         const remaining = (diceResult ?? 0) - trigger.stepsUsed
         const destLatLng = gridKeyToLatLng(destination)
-        addNotification(`Relocated! ${remaining > 0 ? `${remaining} moves remaining` : "Turn ending"}`, "info")
+        const routeBeforeCard = useGameStore.getState().movementPath.slice(0, trigger.stepsUsed)
+        const placeName = cardDestinationName(card as EdgeCard | MotorwayCard, destination)
+        addNotification(
+          remaining > 0
+            ? `The card moved you to ${placeName}. You have ${remaining} ${remaining === 1 ? "move" : "moves"} left to use from there.`
+            : `The card moved you to ${placeName}. That used all ${diceResult ?? 0} moves, so your turn is over.`,
+          "info",
+        )
         handleCardRelocation(destination, remaining)
         useGameStore.getState().setCardDestinationKeys([])
         if (sessionId && playerId) {
@@ -490,12 +556,16 @@ export default function DiceRoller() {
             lng: destLatLng[1],
           })
         }
+        const routeVisits = visitsForPath(routeBeforeCard).visits
+        const destinationVisits = visitsForPath([destination]).visits
+        const visits = [...routeVisits, ...destinationVisits.filter((v) => !routeVisits.some((r) => r.id === v.id))]
+        const visitedPoiIds = visits.map((v) => v.id)
+        notifyPoiVisits(visitedPoiIds, visits)
         if (remaining > 0) {
+          collectedPoiRef.current = [...new Set([...collectedPoiRef.current, ...visitedPoiIds])]
           pendingFinishRef.current = null
           return
         }
-        const { visitedPoiIds, visits } = visitsForPath([destination])
-        notifyPoiVisits(visitedPoiIds, visits)
         resolveAfterMove(destLatLng, visitedPoiIds, [destination])
       } else {
         addNotification("No valid destination found - continuing normally", "info")
@@ -639,7 +709,7 @@ export default function DiceRoller() {
           <Button
             className="gap-1.5 md:gap-2 h-8 md:h-9 px-2.5 md:px-4 text-xs md:text-sm"
             onClick={rollDice}
-            disabled={isRolling || !isMyTurn || !isPlaying || gameTurnState !== GameTurnState.ROLL_DICE}
+            disabled={isRolling || checkingTurn || !isMyTurn || !isPlaying || gameTurnState !== GameTurnState.ROLL_DICE}
           >
             <Dices className="h-3.5 w-3.5 md:h-4 md:w-4" />
             {isRolling ? "Rolling..." : isMyTurn ? "Roll Dice" : `${playerName}'s Turn`}
@@ -676,6 +746,7 @@ export default function DiceRoller() {
         <CardDrawDialog
           card={drawnCard}
           deckCard={drawnDeckCard}
+          outcome={deckCardOutcome()}
           onClose={() => setDrawnCard(null)}
           onDeckCardClose={handleDeckCardClose}
         />

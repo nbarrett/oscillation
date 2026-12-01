@@ -595,10 +595,14 @@ export default function SelectGridSquares() {
         if (targetKey !== gridKey) {
           log.info("obstruction snapped from", gridKey, "to nearest A/B road square", targetKey);
         }
-        deck.addObstruction({ gridKey: targetKey, color, placedByPlayerId: pid });
         const sid = useGameStore.getState().sessionId;
+        if (sid) deck.setSavingObstruction(true);
+        deck.addObstruction({ gridKey: targetKey, color, placedByPlayerId: pid });
         if (sid) {
-          placeObstructionMutation.mutate({ sessionId: sid, playerId: pid, gridKey: targetKey, color });
+          placeObstructionMutation.mutate(
+            { sessionId: sid, playerId: pid, gridKey: targetKey, color },
+            { onSettled: () => useDeckStore.getState().setSavingObstruction(false) }
+          );
         }
         return;
       }
@@ -607,12 +611,22 @@ export default function SelectGridSquares() {
         const match = deck.obstructions.find((o) => o.gridKey === gridKey);
         if (!match) {
           log.info("remove obstruction ignored: no token on", gridKey);
+          toast.info("Tap directly on an obstruction icon to remove it.");
           return;
         }
-        deck.removeObstruction(gridKey);
+        if (deck.isRemovingObstruction !== "any" && match.color !== deck.isRemovingObstruction) {
+          log.info("remove obstruction ignored: colour", match.color, "does not match", deck.isRemovingObstruction);
+          toast.warning(`That one is ${match.color}. Tap a ${deck.isRemovingObstruction} obstruction instead.`);
+          return;
+        }
         const sid = useGameStore.getState().sessionId;
+        if (sid) deck.setSavingObstruction(true);
+        deck.removeObstruction(gridKey);
         if (sid) {
-          removeObstructionMutation.mutate({ sessionId: sid, gridKey });
+          removeObstructionMutation.mutate(
+            { sessionId: sid, gridKey },
+            { onSettled: () => useDeckStore.getState().setSavingObstruction(false) }
+          );
         }
         return;
       }

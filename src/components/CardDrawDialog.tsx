@@ -17,6 +17,7 @@ interface PoiCardData {
 interface CardDrawDialogProps {
   card: PoiCardData | null
   deckCard: GameCard | null
+  outcome: string | null
   onClose: () => void
   onDeckCardClose: () => void
 }
@@ -46,6 +47,8 @@ function deckCardBody(card: GameCard): string {
   return card.title
 }
 
+const CHANCE_REASON = "You passed a staging post, so you draw a chance card."
+
 function chanceActionLabel(card: ChanceCard): string {
   switch (card.effect.type) {
     case "place_obstruction":
@@ -59,7 +62,7 @@ function chanceActionLabel(card: ChanceCard): string {
   }
 }
 
-export default function CardDrawDialog({ card, deckCard, onClose, onDeckCardClose }: CardDrawDialogProps) {
+export default function CardDrawDialog({ card, deckCard, outcome, onClose, onDeckCardClose }: CardDrawDialogProps) {
   const { setPlacingObstruction, setRemovingObstruction, setExtraThrow } = useDeckStore(useShallow((s) => ({ setPlacingObstruction: s.setPlacingObstruction, setRemovingObstruction: s.setRemovingObstruction, setExtraThrow: s.setExtraThrow })))
 
   if (deckCard) {
@@ -101,8 +104,14 @@ export default function CardDrawDialog({ card, deckCard, onClose, onDeckCardClos
               {label}
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
+          <div className="py-4 flex flex-col gap-3">
+            {deckCard.deck === "chance" && (
+              <p className="text-xs text-muted-foreground">{CHANCE_REASON}</p>
+            )}
             <p className="text-sm leading-relaxed">{body}</p>
+            {outcome && (
+              <p className="text-sm leading-relaxed rounded-md bg-muted px-3 py-2">{outcome}</p>
+            )}
           </div>
           <Button className="w-full" onClick={handleDeckAction}>
             {buttonLabel}

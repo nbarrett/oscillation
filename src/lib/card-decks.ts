@@ -7,6 +7,29 @@ export type CompassDirection = "N" | "S" | "E" | "W" | "NE" | "NW" | "SE" | "SW"
 export type InfrastructureType = "motorway junction" | "railway station"
 export type ObstructionColor = "blue" | "yellow" | "green"
 
+export interface ObstructionType {
+  color: ObstructionColor
+  label: string
+  hex: string
+  placement: string
+}
+
+export const OBSTRUCTIONS_PER_COLOUR = 3
+
+export const OBSTRUCTION_TYPES: ObstructionType[] = [
+  { color: "blue", label: "Blue", hex: "#3b82f6", placement: "where a river or canal crosses the road" },
+  { color: "yellow", label: "Yellow", hex: "#eab308", placement: "where a power line or county/district boundary crosses the road" },
+  { color: "green", label: "Green", hex: "#22c55e", placement: "at a railway bridge (not at a station or motorway junction)" },
+]
+
+export function obstructionType(color: ObstructionColor): ObstructionType {
+  return OBSTRUCTION_TYPES.find((type) => type.color === color) ?? OBSTRUCTION_TYPES[0]!
+}
+
+export function isObstructionColor(value: string | null): value is ObstructionColor {
+  return OBSTRUCTION_TYPES.some((type) => type.color === value)
+}
+
 export type ShortcutColor = "red" | "magenta" | "black" | "green" | "yellow"
 
 export const SHORTCUT_COLOURS: ShortcutColor[] = ["red", "magenta", "black", "green", "yellow"]

@@ -6,12 +6,7 @@ import { useGameStore, GameTurnState } from "@/stores/game-store"
 import { useDeckStore } from "@/stores/deck-store"
 import { cancelRoadDataLoad } from "@/lib/road-data"
 import { cn } from "@/lib/cn"
-
-const OBSTRUCTION_COLOURS = [
-  { id: "blue", label: "Blue", className: "bg-blue-600" },
-  { id: "yellow", label: "Yellow", className: "bg-yellow-500" },
-  { id: "green", label: "Green", className: "bg-green-600" },
-] as const
+import ObstructionPanel from "./ObstructionPanel"
 
 export default function MovementOverlay() {
   const gameTurnState = useGameStore((s) => s.gameTurnState)
@@ -31,8 +26,6 @@ export default function MovementOverlay() {
 
   const isPlacingObstruction = useDeckStore((s) => s.isPlacingObstruction)
   const isRemovingObstruction = useDeckStore((s) => s.isRemovingObstruction)
-  const setPlacingObstruction = useDeckStore((s) => s.setPlacingObstruction)
-  const setRemovingObstruction = useDeckStore((s) => s.setRemovingObstruction)
 
   const [diagOpen, setDiagOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -125,7 +118,7 @@ export default function MovementOverlay() {
         {collapsed ? (
           <div className="text-sm font-semibold pointer-events-none pb-0.5">
             {showObstruction
-              ? "Tap the map"
+              ? isRemovingObstruction ? "Remove an obstruction" : "Place an obstruction"
               : showPreviews
                 ? `Move ${previewPathIndex + 1}/${previewPaths.length}`
                 : showRollDice
@@ -138,39 +131,7 @@ export default function MovementOverlay() {
           </div>
         ) : (
           <div className="flex flex-col gap-3 pb-1">
-            {showObstruction && (
-              <div className="flex flex-col gap-2 text-left">
-                <div className="text-sm font-bold">
-                  {isPlacingObstruction
-                    ? isPlacingObstruction === "pick"
-                      ? "Pick an obstruction colour, then tap an A or B road"
-                      : `Tap an A or B road to place a ${isPlacingObstruction} obstruction`
-                    : "Tap an obstruction to remove it"}
-                </div>
-                {isPlacingObstruction === "pick" && (
-                  <div className="flex gap-2">
-                    {OBSTRUCTION_COLOURS.map((colour) => (
-                      <button
-                        key={colour.id}
-                        onClick={() => setPlacingObstruction(colour.id)}
-                        className={cn("flex-1 px-2 py-1.5 rounded-lg text-xs font-bold text-white", colour.className)}
-                      >
-                        {colour.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button
-                  onClick={() => {
-                    setPlacingObstruction(null)
-                    setRemovingObstruction(null)
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-primary-foreground text-primary text-sm font-bold"
-                >
-                  Skip
-                </button>
-              </div>
-            )}
+            {showObstruction && <ObstructionPanel />}
             {showBotRolling && (
               <div className="text-base md:text-lg font-bold pointer-events-none">
                 {currentPlayerName} is rolling the dice...

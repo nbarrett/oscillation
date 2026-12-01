@@ -149,3 +149,13 @@ export function listMotorwayCardMatches(
   const destination = resolveMotorwayCard(card, triggerGridKey, gameBounds)
   return destination ? [destination] : []
 }
+
+export function cardDestinationName(card: EdgeCard | MotorwayCard, gridKey: string): string {
+  if (card.deck === "edge") return "a square on the edge of the board"
+  if (card.infrastructure === "motorway junction") {
+    const junction = motorwayJunctions().find((j) => latLngToGridKey(j.lat, j.lng) === gridKey)
+    return junction?.ref ? `motorway junction ${junction.ref}` : "the motorway junction"
+  }
+  const station = railwayStations().find((s) => latLngToGridKey(s.lat, s.lng) === gridKey)
+  return station?.name ? `${station.name} station` : "the railway station"
+}

@@ -26,6 +26,7 @@ export interface DeckState {
   obstructions: ObstructionToken[]
   isPlacingObstruction: string | null
   isRemovingObstruction: string | null
+  savingObstruction: boolean
   extraThrow: boolean
 }
 
@@ -38,6 +39,7 @@ interface DeckActions {
   setObstructions: (obstructions: ObstructionToken[]) => void
   addObstruction: (token: ObstructionToken) => void
   removeObstruction: (gridKey: string) => void
+  setSavingObstruction: (saving: boolean) => void
   setMissedTurns: (playerName: string, turns: number) => void
   decrementMissedTurns: (playerName: string) => void
   setDrawnDeckCard: (card: GameCard | null) => void
@@ -82,6 +84,7 @@ export const useDeckStore = create<DeckState & DeckActions>()((set, get) => ({
   obstructions: [],
   isPlacingObstruction: null,
   isRemovingObstruction: null,
+  savingObstruction: false,
   extraThrow: false,
 
   initDecks: (state) => {
@@ -187,6 +190,8 @@ export const useDeckStore = create<DeckState & DeckActions>()((set, get) => ({
       obstructions: state.obstructions.filter((o) => o.gridKey !== gridKey),
       isRemovingObstruction: null,
     })),
+
+  setSavingObstruction: (saving) => set({ savingObstruction: saving }),
 
   setMissedTurns: (playerName, turns) =>
     set((state) => ({

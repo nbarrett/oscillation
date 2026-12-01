@@ -51,6 +51,7 @@ export default function MapWithCars() {
   const phase = useGameStore((s) => s.phase)
   const gameBounds = useGameStore((s) => s.gameBounds)
   const sessionId = useGameStore((s) => s.sessionId)
+  const currentPlayerName = useGameStore((s) => s.currentPlayerName)
   const { accessToken, mapLayer, mappingProvider } = useMapStore(useShallow((s) => ({ accessToken: s.accessToken, mapLayer: s.mapLayer, mappingProvider: s.mappingProvider })));
   const gameStart = useGameStore((s) => s.startPosition)
   const routeStart = useRouteStore((s) => s.startingPosition);
@@ -72,6 +73,9 @@ export default function MapWithCars() {
   const crs = usesBritishNationalGrid && britishNationalGridCRS ? britishNationalGridCRS : L.CRS.EPSG3857;
   const canRender = mapLayerAttributes && startingPosition && (!usesBritishNationalGrid || britishNationalGridCRS);
   const playerToZoom = players.find((p) => p.name === playerZoomRequest);
+  const activePlayer = players.find((p) => p.name === currentPlayerName);
+  const activeLat = activePlayer?.position[0] ?? null;
+  const activeLng = activePlayer?.position[1] ?? null;
   const mapKey = `map-${usesBritishNationalGrid ? "27700" : "3857"}`;
 
   
@@ -102,6 +106,14 @@ export default function MapWithCars() {
       setPlayerZoomRequest(null);
     }
   }, [playerToZoom, map, setPlayerZoomRequest]);
+
+  useEffect(() => {
+    if (!map || phase !== "playing" || activeLat === null || activeLng === null) return;
+    const target = L.latLng(activeLat, activeLng);
+    if (map.getBounds().pad(-0.15).contains(target)) return;
+    log.debug("panning to active player:", currentPlayerName, "position:", target);
+    map.panTo(target);
+  }, [map, phase, currentPlayerName, activeLat, activeLng]);
 
   useEffect(() => {
     if (!map || phase !== "picking" || !gameBounds || !sessionId) return;
