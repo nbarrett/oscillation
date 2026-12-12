@@ -8,6 +8,7 @@ const nextConfig = {
   devIndicators: false,
   outputFileTracingIncludes: { "/api/trpc/*": ["./db/*.osm.json.gz"] },
   output: "standalone",
+  redirects: async () => [{ source: "/codebase-evolution-stats.html", destination: "/evolution", permanent: true }],
   images: {
     unoptimized: true,
   },

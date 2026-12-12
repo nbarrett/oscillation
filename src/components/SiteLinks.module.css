@@ -1,0 +1,62 @@
+.links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pill, .repository {
+  display: inline-flex;
+  align-items: center;
+  color: white;
+  background: #231e53c7;
+  border: 1px solid #fff6;
+  backdrop-filter: blur(14px);
+  text-shadow: none;
+  transition: transform 150ms, box-shadow 150ms;
+}
+
+.pill {
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 13px;
+  font-size: clamp(14px, 0.95vw, 17px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.repository {
+  gap: 10px;
+  max-width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.repository span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pill svg, .repository svg { flex: none; }
+
+.pill:hover, .pill:focus-visible, .repository:hover, .repository:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px white, 0 6px 24px #18104366;
+  transform: translateY(-2px);
+}
+
+@media (max-width: 420px) {
+  .repository { gap: 8px; padding: 0 14px; font-size: 14px; }
+}
+
+@media (max-height: 490px) and (orientation: landscape) {
+  .pill { height: 38px; padding: 0 12px; font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill, .repository { transition: none; }
+}

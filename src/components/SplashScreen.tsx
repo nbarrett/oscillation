@@ -5,6 +5,7 @@ import Image from "next/image"
 import { ArrowRight, BookOpen, Flag, MapPinned } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { SiteLinks } from "@/components/SiteLinks"
 import { useCategoryIconSvgs } from "@/hooks/use-category-icon-svgs"
 import { CATEGORY_TO_COLOUR, POI_CATEGORIES, POST_NAMES } from "@/lib/poi-categories"
 import { colouredSvg, POI_COLOURS } from "@/stores/poi-icons"
@@ -54,7 +55,10 @@ export default function SplashScreen({ onStart }: { onStart: () => void }) {
     <div className={styles.screen}>
       <Image src="/oscillation-coast.webp" fill preload alt="" className={styles.board} />
       <main className={styles.content}>
-        <div className={styles.credit}><Image src="/favicon.ico" alt="OS" width={46} height={42} unoptimized /> A game by Kerry Barrett</div>
+        <div className={styles.topRow}>
+          <div className={styles.credit}><Image src="/favicon.ico" alt="OS" width={46} height={42} unoptimized /> A game by Kerry Barrett</div>
+          <SiteLinks current="home" />
+        </div>
         <section className={styles.intro}>
           <h1>Oscillation<span>.</span></h1>
           <p>Race across real Ordnance Survey maps. Collect five tokens and beat your rivals to the finish.</p>

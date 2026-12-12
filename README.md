@@ -21,7 +21,7 @@ There's a demo of the game so far running at https://oscillation.fly.dev/. Note 
 ## Project Documentation
 
 - **[Release Notes](docs/RELEASE-NOTES.md)** — Full development summary broken down by week and contributor
-- **[Codebase Evolution Stats](https://oscillation.fly.dev/codebase-evolution-stats.html)** — Interactive dashboard showing project growth, architecture metrics, and tech stack migration
+- **[Codebase Evolution Stats](https://oscillation.fly.dev/evolution)** — Interactive dashboard showing project growth, architecture metrics, and tech stack migration
 - **[Contributor Sync Guide](docs/CONTRIBUTOR-SYNC.md)** — Instructions for syncing after history rewrites and ensuring git hooks are enabled 
 
 ## Pictures of the prototype game being played

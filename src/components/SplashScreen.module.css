@@ -30,9 +30,14 @@
   gap: 36px;
 }
 
-.credit, .footer, .footer a, .actions {
+.topRow, .credit, .footer, .footer a, .actions {
   display: flex;
   align-items: center;
+}
+
+.topRow {
+  justify-content: space-between;
+  gap: 20px;
 }
 
 .credit {
@@ -175,7 +180,9 @@
   .actions { justify-content: center; gap: 9px; }
   .actions button { padding-inline: 14px; font-size: 15px; gap: 6px; height: 48px; }
   .start svg:last-child { display: none; }
-  .footer { flex-direction: column; margin-top: auto; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .topRow { display: contents; }
+  .topRow nav { order: 1; margin-top: auto; }
+  .footer { order: 2; flex-direction: column; gap: 6px; flex-wrap: wrap; justify-content: center; }
 }
 
 @media (max-height: 490px) and (orientation: landscape) {
