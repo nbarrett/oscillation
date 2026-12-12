@@ -23,16 +23,16 @@ const TOKEN_LABEL: Record<string, string> = {
   green: "Green",
 }
 
-const STAGING_POST_PHRASE: Record<PoiCategory, { one: string; many: string }> = {
-  pub: { one: "a pub", many: "Pubs" },
-  spire: { one: "a church with a spire", many: "Churches with a spire" },
-  tower: { one: "a church with a tower", many: "Churches with a tower" },
-  phone: { one: "a phone box", many: "Phone boxes" },
-  school: { one: "a school", many: "Schools" },
+const STAGING_POST_PLACE: Record<PoiCategory, string> = {
+  tower: "church with a tower",
+  spire: "church with a spire",
+  phone: "telephone box",
+  school: "school",
+  pub: "public house",
 }
 
 function isPoiCategory(value: string): value is PoiCategory {
-  return value in STAGING_POST_PHRASE
+  return value in STAGING_POST_PLACE
 }
 
 interface TokenCollectedDialogProps {
@@ -47,7 +47,7 @@ export default function TokenCollectedDialog({ collection, onClose }: TokenColle
   const hex = TOKEN_HEX[collection.colour] ?? "#374151"
   const colourLabel = TOKEN_LABEL[collection.colour] ?? collection.colour
   const category = isPoiCategory(collection.category) ? collection.category : null
-  const phrase = category ? STAGING_POST_PHRASE[category] : null
+  const place = category ? STAGING_POST_PLACE[category] : null
   const iconHtml = category ? colouredSvg(iconSvgs[category], POI_COLOURS[category], 64) : null
 
   return (
@@ -56,9 +56,7 @@ export default function TokenCollectedDialog({ collection, onClose }: TokenColle
         <DialogHeader>
           <DialogTitle className="text-xl">You collected a {colourLabel.toLowerCase()} token</DialogTitle>
           <DialogDescription>
-            {phrase
-              ? `You drove through ${phrase.one}. ${phrase.many} hold the ${colourLabel.toLowerCase()} tokens.`
-              : `You drove through a staging post holding ${colourLabel.toLowerCase()} tokens.`}
+            {place ? `You passed through the staging post at the ${place}.` : "You passed through a staging post."}
           </DialogDescription>
         </DialogHeader>
 
