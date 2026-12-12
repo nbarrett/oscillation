@@ -1,0 +1,35 @@
+.story { min-width: 0; }
+
+.frame {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #1c1638;
+  box-shadow: 0 14px 36px #12163a38;
+}
+
+.photo { position: absolute; inset: 0; opacity: 0; }
+.photo[data-state="previous"] { z-index: 1; opacity: 1; transform: scale(1.045); transition: transform 8.5s linear; }
+.photo[data-state="current"] { z-index: 2; opacity: 1; transform: scale(1.045); transition: opacity 2s ease-in-out, transform 8.5s linear; }
+
+.cover { object-fit: cover; }
+.whole { object-fit: contain; }
+.backdrop { object-fit: cover; filter: blur(22px) brightness(0.62); transform: scale(1.15); }
+
+.caption span { display: block; animation: caption-in 1.6s ease-out; }
+@keyframes caption-in { from { opacity: 0; } }
+
+.controls { display: flex; align-items: center; margin-top: 6px; margin-left: -8px; }
+.controls button { display: grid; place-items: center; height: 32px; border-radius: 10px; cursor: pointer; color: var(--accent); }
+.controls button:focus-visible { outline: 2px solid var(--accent); }
+.toggle { width: 32px; margin-right: 4px; }
+.dot { width: 26px; }
+.dot::before { content: ""; width: 9px; height: 9px; border-radius: 9px; background: currentColor; opacity: 0.32; transition: width 400ms, opacity 400ms; }
+.dot:hover::before { opacity: 0.65; }
+.dot[aria-current="true"]::before { width: 22px; opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .photo[data-state], .dot::before { transform: none; transition: none; }
+  .caption span { animation: none; }
+}

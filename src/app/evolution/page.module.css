@@ -107,7 +107,7 @@
   gap: clamp(28px, 6vw, 96px);
 }
 .kerry p { max-width: 34em; margin-top: 1.2em; font-size: clamp(17px, 1.3vw, 21px); line-height: 1.65; }
-.kerry img, .journeyIntro img { width: 100%; height: auto; border-radius: 16px; box-shadow: 0 14px 36px #12163a38; }
+.journeyIntro img { width: 100%; height: auto; border-radius: 16px; box-shadow: 0 14px 36px #12163a38; }
 .page figcaption, .note { margin-top: 12px; font-size: 14px; color: var(--quiet); }
 
 .journey {

@@ -4,6 +4,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, Flag } from "lucide-react"
 import { EvolutionHeader } from "@/components/EvolutionHeader"
+import { PhotoStory } from "@/components/PhotoStory"
 import { RepositoryLink } from "@/components/SiteLinks"
 import {
   ARCHITECTURE, CONTRIBUTORS, HEADLINES, LARGEST_FILES, MAPPING, MILESTONES, MONTHLY_COMMITS, STACK_CHANGES, STATS_DATE, TECHNOLOGY,
@@ -100,10 +101,7 @@ export default function EvolutionPage() {
 
       <main>
         <section id="kerry" className={styles.kerry}>
-          <figure>
-            <Image src="/prototype-box.webp" width={1182} height={665} alt="The original Oscillation box, covered in an Ordnance Survey map, with the words exciting, educational, every game is different" />
-            <figcaption>The only prototype ever made</figcaption>
-          </figure>
+          <PhotoStory />
           <div>
             <h2>It started with Kerry</h2>
             <p>Kerry Barrett was an Ordnance Survey surveyor all his working life. He was convinced that a fun and interesting game could be found inside every map, and he spent years designing one. He even took it to Waddingtons.</p>
