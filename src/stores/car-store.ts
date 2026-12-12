@@ -22,6 +22,7 @@ export enum CarStyle {
   VW_BEETLE_YELLOW = "VW_BEETLE_YELLOW",
   LAND_ROVER_GREEN = "LAND_ROVER_GREEN",
   ALFA_ROMEO_RED = "ALFA_ROMEO_RED",
+  BUMBLY = "BUMBLY",
 }
 
 export interface CarIconOption {
@@ -32,26 +33,27 @@ export interface CarIconOption {
 }
 
 export const CAR_ICON_OPTIONS: CarIconOption[] = [
-  { style: CarStyle.FERRARI_RED, label: "Ferrari", image: "/cars/ferrari-red.png", color: "#dc2626" },
-  { style: CarStyle.LAMBORGHINI_BLACK, label: "Lamborghini", image: "/cars/lamborghini-black.png", color: "#1c1917" },
-  { style: CarStyle.PORSCHE_YELLOW, label: "Porsche", image: "/cars/porsche-yellow.png", color: "#eab308" },
-  { style: CarStyle.ASTON_MARTIN_GREEN, label: "Aston Martin", image: "/cars/aston-martin-green.png", color: "#065f46" },
-  { style: CarStyle.MCLAREN_ORANGE, label: "McLaren", image: "/cars/mclaren-orange.png", color: "#ea580c" },
-  { style: CarStyle.BUGATTI_BLUE, label: "Bugatti", image: "/cars/bugatti-blue.png", color: "#1d4ed8" },
-  { style: CarStyle.MERCEDES_SILVER, label: "Mercedes", image: "/cars/mercedes-silver.png", color: "#a1a1aa" },
-  { style: CarStyle.BMW_WHITE, label: "BMW", image: "/cars/bmw-white.png", color: "#f5f5f4" },
-  { style: CarStyle.AUDI_GREY, label: "Audi", image: "/cars/audi-grey.png", color: "#71717a" },
-  { style: CarStyle.JAGUAR_PURPLE, label: "Jaguar", image: "/cars/jaguar-purple.png", color: "#7c3aed" },
-  { style: CarStyle.LOTUS_GREEN, label: "Lotus", image: "/cars/lotus-green.png", color: "#16a34a" },
-  { style: CarStyle.CORVETTE_RED, label: "Corvette", image: "/cars/corvette-red.png", color: "#b91c1c" },
-  { style: CarStyle.MUSTANG_BLUE, label: "Mustang", image: "/cars/mustang-blue.png", color: "#2563eb" },
-  { style: CarStyle.ROLLS_ROYCE_BLACK, label: "Rolls Royce", image: "/cars/rolls-royce-black.png", color: "#0c0a09" },
-  { style: CarStyle.BENTLEY_CREAM, label: "Bentley", image: "/cars/bentley-cream.png", color: "#d6d3d1" },
-  { style: CarStyle.TESLA_WHITE, label: "Tesla", image: "/cars/tesla-white.png", color: "#e7e5e4" },
-  { style: CarStyle.MINI_RED, label: "Mini Cooper", image: "/cars/mini-red.png", color: "#ef4444" },
-  { style: CarStyle.VW_BEETLE_YELLOW, label: "VW Beetle", image: "/cars/vw-beetle-yellow.png", color: "#facc15" },
-  { style: CarStyle.LAND_ROVER_GREEN, label: "Land Rover", image: "/cars/land-rover-green.png", color: "#15803d" },
-  { style: CarStyle.ALFA_ROMEO_RED, label: "Alfa Romeo", image: "/cars/alfa-romeo-red.png", color: "#991b1b" },
+  { style: CarStyle.FERRARI_RED, label: "Ferrari", image: "/cars/ferrari-red.png", color: "#c51520" },
+  { style: CarStyle.LAMBORGHINI_BLACK, label: "Lamborghini", image: "/cars/lamborghini-black.png", color: "#ebedef" },
+  { style: CarStyle.PORSCHE_YELLOW, label: "Porsche", image: "/cars/porsche-yellow.png", color: "#b20b19" },
+  { style: CarStyle.ASTON_MARTIN_GREEN, label: "Aston Martin", image: "/cars/aston-martin-green.png", color: "#454338" },
+  { style: CarStyle.MCLAREN_ORANGE, label: "McLaren", image: "/cars/mclaren-orange.png", color: "#e8790b" },
+  { style: CarStyle.BUGATTI_BLUE, label: "Bugatti", image: "/cars/bugatti-blue.png", color: "#222e3d" },
+  { style: CarStyle.MERCEDES_SILVER, label: "Mercedes", image: "/cars/mercedes-silver.png", color: "#c4c4c0" },
+  { style: CarStyle.BMW_WHITE, label: "BMW", image: "/cars/bmw-white.png", color: "#c4c6cb" },
+  { style: CarStyle.AUDI_GREY, label: "Audi", image: "/cars/audi-grey.png", color: "#e2e3e4" },
+  { style: CarStyle.JAGUAR_PURPLE, label: "Jaguar", image: "/cars/jaguar-purple.png", color: "#a2aab2" },
+  { style: CarStyle.LOTUS_GREEN, label: "Lotus", image: "/cars/lotus-green.png", color: "#d80d25" },
+  { style: CarStyle.CORVETTE_RED, label: "Corvette", image: "/cars/corvette-red.png", color: "#c41823" },
+  { style: CarStyle.MUSTANG_BLUE, label: "Mustang", image: "/cars/mustang-blue.png", color: "#164d86" },
+  { style: CarStyle.ROLLS_ROYCE_BLACK, label: "Rolls Royce", image: "/cars/rolls-royce-black.png", color: "#16151b" },
+  { style: CarStyle.BENTLEY_CREAM, label: "Bentley", image: "/cars/bentley-cream.svg", color: "#d6bd96" },
+  { style: CarStyle.TESLA_WHITE, label: "Tesla", image: "/cars/tesla-white.png", color: "#ededeb" },
+  { style: CarStyle.MINI_RED, label: "Mini Cooper", image: "/cars/mini-red.png", color: "#143598" },
+  { style: CarStyle.VW_BEETLE_YELLOW, label: "VW Beetle", image: "/cars/vw-beetle-yellow.png", color: "#24262b" },
+  { style: CarStyle.LAND_ROVER_GREEN, label: "Land Rover", image: "/cars/land-rover-green.png", color: "#7d807e" },
+  { style: CarStyle.ALFA_ROMEO_RED, label: "Alfa Romeo", image: "/cars/alfa-romeo-red.png", color: "#cf3417" },
+  { style: CarStyle.BUMBLY, label: "Bumbly", image: "/cars/bumbly.png", color: "#1d4f82" },
 ]
 
 export const CAR_STYLES = CAR_ICON_OPTIONS.map((option) => option.style)

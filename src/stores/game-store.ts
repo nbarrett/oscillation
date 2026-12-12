@@ -35,7 +35,7 @@ export interface SelectedPoi {
 }
 
 export interface ActivityEntry {
-  type: "token_collected" | "player_joined" | "turn"
+  type: "token_collected" | "player_joined" | "turn" | "drive"
   playerName: string
   tokenColour: string | null
   poiName: string | null
@@ -142,6 +142,8 @@ interface GameState {
   activityLog: ActivityEntry[];
   showPreviewPaths: boolean;
   showAllRoutes: boolean;
+  botDelay: number;
+  setBotDelay: (delay: number) => void;
   roadDataStatus: "idle" | "loading" | "loaded" | "error";
   cardTrigger: CardTrigger | null;
   pickingPlayerIndex: number;
@@ -266,6 +268,8 @@ export const useGameStore = create<GameState>()(
       winnerName: null,
       showPreviewPaths: true,
       showAllRoutes: false,
+      botDelay: 3000,
+      setBotDelay: (botDelay) => set({ botDelay }),
       roadDataStatus: "idle" as const,
       requestPreviewRecompute: 0,
       cardTrigger: null,
@@ -709,6 +713,7 @@ export const useGameStore = create<GameState>()(
         creatorPlayerId: state.creatorPlayerId,
         showPreviewPaths: state.showPreviewPaths,
         showAllRoutes: state.showAllRoutes,
+        botDelay: state.botDelay,
         diceValues: state.diceValues,
         seenPoiIds: state.seenPoiIds,
       }),

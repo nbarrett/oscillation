@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { useCarStore, CAR_ICON_OPTIONS, CAR_SIZE_MIN, CAR_SIZE_MAX, type CarStyle } from "@/stores/car-store"
+import { useCarStore, CAR_ICON_OPTIONS, CAR_SIZE_MIN, CAR_SIZE_MAX, carImageForStyle, carLabelForStyle } from "@/stores/car-store"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { cn } from "@/lib/cn"
@@ -15,28 +15,30 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label>Choose Your Car</Label>
-        <div className="flex flex-wrap gap-2">
+        <Label>Preferred car</Label>
+        <div className="grid grid-cols-4 gap-2 min-[375px]:grid-cols-5">
           {CAR_ICON_OPTIONS.map((option) => {
             const isTaken = takenSet.has(option.style)
             return (
               <Tooltip key={option.style}>
                 <TooltipTrigger asChild>
                   <button
-                    onClick={() => !isTaken && setPreferredCar(option.style as CarStyle)}
+                    type="button"
+                    aria-pressed={preferredCar === option.style}
+                    onClick={() => setPreferredCar(option.style)}
                     disabled={isTaken}
                     className={cn(
-                      "flex items-center justify-center w-16 h-10 rounded-md border-2 transition-all overflow-hidden p-1",
+                      "flex items-center justify-center w-full h-12 sm:h-14 rounded-xl border-2 transition-colors overflow-hidden p-1",
                       isTaken
                         ? "border-muted bg-muted opacity-30 cursor-not-allowed"
                         : preferredCar === option.style
                           ? "border-primary bg-primary/10 shadow-xs"
-                          : "border-muted bg-background hover:border-muted-foreground/30 hover:scale-110"
+                          : "border-muted bg-background hover:border-muted-foreground/30 hover:bg-primary/5"
                     )}
                   >
                     <Image
-                      width={64}
-                      height={40}
+                      width={120}
+                      height={56}
                       src={option.image}
                       alt={option.label}
                       className="w-full h-full object-contain"
@@ -50,9 +52,10 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
         </div>
       </div>
       <div className="space-y-2">
-        <Label>Car Size</Label>
+        <Label className="flex justify-between gap-3">Maximum car size<span className="text-xs font-semibold text-primary">{carLabelForStyle(preferredCar)} · {carSize}px</span></Label>
         <div className="flex items-center gap-3">
           <Slider
+            aria-label="Car size"
             value={[carSize]}
             onValueChange={([value]: number[]) => setCarSize(value)}
             min={CAR_SIZE_MIN}
@@ -67,7 +70,7 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
             <Image
               width={carSize}
               height={carSize}
-              src={CAR_ICON_OPTIONS.find((o) => o.style === preferredCar)?.image ?? CAR_ICON_OPTIONS[0].image}
+              src={carImageForStyle(preferredCar)}
               alt="Car preview"
               className="object-contain"
               style={{ width: `${carSize}px`, height: "auto" }}

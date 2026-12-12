@@ -7,11 +7,14 @@ import { useGameStore } from "@/stores/game-store"
 import { createGridPolygon, gridKeyToCenter, gridKeyToLatLngs } from "@/lib/grid-polygon"
 import { obstructionType } from "@/lib/card-decks"
 import { landingOptions } from "@/lib/turn-panel"
+import { usePoiSettingsStore } from "@/stores/poi-settings-store"
+import RouteHint from "./RouteHint"
 import { colours } from "@/lib/utils"
 
 export default function ValidMoveHighlights({ targets }: { targets: string[] }) {
   const map = useMap()
   const race = useGameStore(s => s.race)
+  const hints = usePoiSettingsStore(s => s.routeHints)
   const index = useGameStore(s => s.previewPathIndex)
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export default function ValidMoveHighlights({ targets }: { targets: string[] }) 
           className: selected ? "landing-badge landing-selected" : "landing-badge",
           html: "<span>" + (option + 1) + "</span>",
         })
-        const marker = L.marker(gridKeyToCenter(key), { icon, title, autoPanOnFocus: false, zIndexOffset: selected ? 900 : 450 })
+        const marker = L.marker(gridKeyToCenter(key), { icon, title, autoPanOnFocus: false, zIndexOffset: selected ? 1250 : 1100 })
         const select = () => useGameStore.getState().setPreviewPathIndex(option)
         marker.on("click", select)
         marker.on("keydown", event => {
@@ -62,5 +65,6 @@ export default function ValidMoveHighlights({ targets }: { targets: string[] }) 
     }
   }, [map, race, index, targets])
 
-  return null
+  if (!hints || !race?.routeHint || race.routes.length < 2 || !targets[0]) return null
+  return <RouteHint target={targets[0]} hint={race.routeHint} />
 }

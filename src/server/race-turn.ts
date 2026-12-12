@@ -5,7 +5,7 @@ import { type DeckType, type GameCard, type MotorwayCard, type ObstructionToken,
 import { ordinalToNumber } from "@/lib/card-resolution"
 import { doublesObstructionMode } from "@/lib/turn-resolution"
 import { gridKeyToLatLng } from "@/lib/road-data"
-import { type RaceBoard, type RaceView, type Racer, type Post, type RuleOptions, type TransitLine, type Drive, postKey, postId, legalRoutes, takeTokens, addToken, distances, inlandDistances } from "@/lib/race"
+import { type RaceBoard, type RaceView, type Racer, type Post, type RuleOptions, type TransitLine, type Drive, postKey, postId, driveSummary, squareLabel, rankedRoutes, takeTokens, addToken, distances, inlandDistances } from "@/lib/race"
 import { CATEGORY_TO_COLOUR, POI_CATEGORIES, POST_NAMES } from "@/lib/poi-categories"
 import { type ActivityEntry } from "@/stores/game-store"
 
@@ -123,6 +123,8 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
   let turn = session.currentTurn
   let winner = false
   let drive: Drive | null = null
+  const previousRoll = [...dice, ...view.bonus]
+  let report: string | null = null
 
   function reject(): never {
     throw new TRPCError({ code: "BAD_REQUEST", message: "That action is no longer available. Choose a highlighted move." })
@@ -139,7 +141,9 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
   }
 
   function prepareRoutes() {
-    race.paths = legalRoutes(board, driver.node, view.remaining, posts, driver.stack, occupied, blocked, driver.noReturn)
+    const choices = rankedRoutes(board, driver.node, view.remaining, posts, driver.stack, occupied, blocked, driver.noReturn, stock)
+    race.paths = choices.paths
+    view.routeHint = choices.hint
     view.routes = race.paths.map(path => path.map(i => nodes[i].key))
   }
 
@@ -250,7 +254,8 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
     if (dice.length) reject()
     if (driver.missed) {
       driver.missed--
-      note(driver.name + " missed a turn.")
+      report = driver.name + " missed a turn."
+      note(report)
       finish()
     } else {
       driver.station = null
@@ -300,6 +305,7 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
   } else if (action.kind === "ride") {
     const key = view.rides[action.index]
     if (!key) reject()
+    const transport = view.drawn?.deck === "motorway" && view.drawn.infrastructure === "railway station" ? "train" : "motorway"
     driver.node = race.destinations[action.index]
     view.drawn = null
     view.rides = []
@@ -309,18 +315,28 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
       driver.station = nodes[driver.node].key === key ? null : key
       finish()
     }
+    const destination = driver.station ?? nodes[driver.node].key
+    report = driver.name + " rolled " + previousRoll.join(" + ") + " and took the " + transport + " to " + squareLabel(destination) + "."
+    note(report)
   } else {
     if (view.blocks.length || view.rides.length) reject()
     const path = race.paths[action.index]
     if (!path && (race.paths.length || action.index)) reject()
     if (!path) {
-      note(driver.name + " has no legal move.")
+      report = driver.name + " rolled " + previousRoll.join(" + ") + " but had no legal move."
+      note(report)
       finish()
     } else {
-      drive = { player: driver.name, car: active.iconType, start: from, path: path.map(n => nodes[n].key) }
+      drive = { player: driver.name, car: active.iconType, start: from, revision: view.revision + 1, roll: previousRoll, path: path.map(n => nodes[n].key) }
+      if (race.edge) drive.previousSquares = total(previousRoll) - view.remaining
       const previousDrives = view.recentDrives ?? (view.drive ? [view.drive] : [])
       view.recentDrives = [drive, ...previousDrives.filter(previous => previous.player !== driver.name)]
       view.drive = drive
+      report = driveSummary(drive)
+      activity.push({
+        type: "drive", playerName: active.name, tokenColour: null, poiName: null, poiCategory: null,
+        timestamp: new Date().toISOString(), message: driveSummary(drive, false),
+      })
       for (const node of path) {
         const key = nodes[node].key
         const post = posts.find(p => postKey(p) === key)
@@ -344,11 +360,15 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
       view.remaining -= path.length
       race.paths = []
       view.routes = []
+      view.routeHint = null
       if (nodes[driver.node].exit) edge(nodes[driver.node].key)
       else if (driver.node === board.finish && posts.every(p => driver.stack.includes(postId(p)))) finish()
       else travel()
+      const destination = nodes[driver.node].key
+      if (destination !== drive.path.at(-1)) report += " A card moved them to " + squareLabel(destination) + "."
     }
   }
+  view.recap = report && !dice.length ? { player: driver.name, message: report } : null
   view.revision++
   const players = drivers.map((p, i) => {
     const [positionLat, positionLng] = gridKeyToLatLng(p.station ?? nodes[p.node].key)

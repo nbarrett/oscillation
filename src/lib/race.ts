@@ -1,5 +1,6 @@
 import { type GameCard, type ObstructionColor, type ObstructionToken } from "@/lib/card-decks"
 import { type PoiCategory, POI_CATEGORIES } from "@/lib/poi-categories"
+import { pluraliseWithCount } from "@/lib/utils"
 import { latLngToGridKey } from "@/lib/road-data"
 
 export interface RoadNode {
@@ -36,6 +37,25 @@ export interface Drive {
   car: string
   start: string
   path: string[]
+  roll?: number[]
+  previousSquares?: number
+  revision?: number
+}
+
+export function squareLabel(key: string) {
+  const [east, north] = key.split("-").map(n => Number(n) / 1000)
+  return east + "E " + north + "N"
+}
+
+export function driveSummary(drive: Drive, wholeTurn = true) {
+  const destination = squareLabel(drive.path[drive.path.length - 1])
+  if (drive.previousSquares && !wholeTurn) {
+    return drive.player + " continued inland for " + pluraliseWithCount(drive.path.length, "square") + " to " + destination + "."
+  }
+  const count = (drive.previousSquares ?? 0) + drive.path.length
+  const via = drive.previousSquares ? " via the edge" : ""
+  const roll = drive.roll?.length ? " rolled " + drive.roll.join(" + ") + " and" : ""
+  return drive.player + roll + " drove " + pluraliseWithCount(count, "square") + via + " to " + destination + "."
 }
 
 export interface RuleOptions {
@@ -44,7 +64,18 @@ export interface RuleOptions {
   chance: boolean
 }
 
+export interface RouteHint {
+  won: boolean
+  exit: boolean
+  collected: PoiCategory[]
+  target: PoiCategory | null
+  distance: number | null
+  tied: boolean
+}
+
 export interface RaceView {
+  routeHint?: RouteHint | null
+  recap?: { player: string; message: string } | null
   revision: number
   start: string
   finish: string
@@ -84,7 +115,7 @@ export function inlandDistances(nodes: RoadNode[], from: number[], blocked = new
   return distances(nodes.map(node => node.exit ? { ...node, links: [] } : node), from, blocked)
 }
 
-export function legalRoutes(board: RaceBoard, origin: number, steps: number, posts: Post[], held: string[], occupied: Set<string>, blocked: Set<string>, noReturn: string | null) {
+export function rankedRoutes(board: RaceBoard, origin: number, steps: number, posts: Post[], held: string[], occupied: Set<string>, blocked: Set<string>, noReturn: string | null, stock: Record<string, number> | null = null) {
   const { nodes, finish } = board
   const targets = new Map(posts.map(p => [postKey(p), postId(p)]))
   const passingOnly = new Set([...targets.keys(), nodes[board.start].key, ...occupied])
@@ -94,7 +125,7 @@ export function legalRoutes(board: RaceBoard, origin: number, steps: number, pos
     const locations = nodes.flatMap((node, i) => targets.get(node.key) === id ? [i] : [])
     return { id, distance: distances(nodes, locations, blocked) }
   })
-  const found = new Map<string, { route: number[]; score: number }>()
+  const found = new Map<string, { route: number[]; score: number; hint: Omit<RouteHint, "tied"> }>()
   const queue = [{ index: origin, path: [] as number[], collected: new Set<string>(), returning: false }]
   const seen = new Set<string>()
   for (const { index, path, collected, returning } of queue) {
@@ -114,24 +145,38 @@ export function legalRoutes(board: RaceBoard, origin: number, steps: number, pos
     const forcedStop = !options.length || (path.length + 1 === steps && options.every(n => passingOnly.has(nodes[n].key)))
     if (path.length && !passingOnly.has(key) && (full || won || exit || forcedStop)) {
       const remaining = toPost.filter(post => !collected.has(post.id))
-      const distance = remaining.length ? Math.min(...remaining.map(post => post.distance.get(index) ?? 200)) : toFinish.get(index) ?? 200
-      const score = won ? -100000 : -1000 * collected.size + distance + (exit ? 25 : 0)
+      const nearest = remaining.filter(p => !stock || stock[p.id] > 0).sort((a, b) => (a.distance.get(index) ?? Infinity) - (b.distance.get(index) ?? Infinity))[0]
+      const distance = remaining.length ? nearest?.distance.get(index) ?? null : toFinish.get(index) ?? null
+      const score = won ? -100000 : -1000 * collected.size + (distance ?? 200) + (exit ? 25 : 0)
       const signature = index + "/" + [...collected].join(",")
       const existing = found.get(signature)
-      if (!existing || existing.route.length < path.length) found.set(signature, { route: path, score })
+      if (!existing || existing.route.length < path.length) {
+        const hint = {
+          won, exit, distance,
+          collected: posts.filter(p => collected.has(postId(p))).map(p => p.category),
+          target: posts.find(p => postId(p) === nearest?.id)?.category ?? null,
+        }
+        found.set(signature, { route: path, score, hint })
+      }
     }
     if (full || won || exit) continue
     for (const next of options) {
       const tokens = new Set(collected)
       const id = targets.get(nodes[next].key)
-      if (id && missing.has(id)) tokens.add(id)
+      if (id && missing.has(id) && (!stock || stock[id] > 0)) tokens.add(id)
       const signature = [index, next, path.length, ...tokens].join("/")
       if (seen.has(signature)) continue
       seen.add(signature)
       queue.push({ index: next, path: [...path, next], collected: tokens, returning: cornered || nodes[index].links.length === 1 && path.length > 0 || returning && nodes[index].links.length === 2 })
     }
   }
-  return [...found.values()].sort((a, b) => a.score - b.score).map(r => r.route)
+  const choices = [...found.values()].sort((a, b) => a.score - b.score)
+  const hint = choices.length > 1 ? { ...choices[0].hint, tied: choices[0].score === choices[1].score } : null
+  return { paths: choices.map(r => r.route), hint }
+}
+
+export function legalRoutes(...args: Parameters<typeof rankedRoutes>) {
+  return rankedRoutes(...args).paths
 }
 
 export interface Racer {

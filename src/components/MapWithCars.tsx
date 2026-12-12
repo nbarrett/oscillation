@@ -73,7 +73,7 @@ export default function MapWithCars() {
   const crs = usesBritishNationalGrid && britishNationalGridCRS ? britishNationalGridCRS : L.CRS.EPSG3857;
   const canRender = mapLayerAttributes && startingPosition && (!usesBritishNationalGrid || britishNationalGridCRS);
   const playerToZoom = players.find((p) => p.name === playerZoomRequest);
-  const activePlayer = players.find((p) => p.name === currentPlayerName);
+  const activePlayer = players.find(p => p.completedRoute) ?? players.find((p) => p.name === currentPlayerName);
   const activeLat = activePlayer?.position[0] ?? null;
   const activeLng = activePlayer?.position[1] ?? null;
   const mapKey = `map-${usesBritishNationalGrid ? "27700" : "3857"}`;
@@ -175,6 +175,7 @@ export default function MapWithCars() {
         maxZoom={usesBritishNationalGrid ? mapLayerAttributes?.maxZoom : 18}
         zoom={mapZoom}
         center={mapCentre || [startingPosition.lat, startingPosition.lng]}
+        zoomControl={false}
         scrollWheelZoom={true}
         doubleClickZoom={false}
         zoomSnap={0.25}

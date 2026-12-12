@@ -9,6 +9,7 @@ import { log } from "@/lib/utils"
 
 export default function BotTurnPlayer() {
   const race = useGameStore(s => s.race)
+  const botDelay = useGameStore(s => s.botDelay)
   const turn = useGameStore(s => s.currentPlayerName)
   const phase = useGameStore(s => s.phase)
   const picked = useGameStore(s => s.selectedPois?.length ?? 0)
@@ -38,9 +39,9 @@ export default function BotTurnPlayer() {
         : race.rides.length ? { kind: "ride" as const, index: 0 }
         : { kind: "move" as const, index: 0 }
       play({ sessionId, playerId, botName: turn, revision: race.revision, action })
-    }, 1350)
+    }, botDelay)
     return () => window.clearTimeout(timer)
-  }, [race, turn, phase, picked, isPending, picking, play, pick])
+  }, [race, turn, phase, botDelay, picked, isPending, picking, play, pick])
 
   return null
 }

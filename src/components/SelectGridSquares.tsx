@@ -72,9 +72,11 @@ export default function SelectGridSquares() {
     const fit = () => {
       const focus = routes.length ? [...new Set(routes.flat())] : targets
       if (!focus.length) return
+      const size = map.getSize()
+      const portrait = size.x < 540 && size.y > 520
       map.fitBounds(L.latLngBounds([start, ...focus].flatMap(key => gridKeyToLatLngs(map, key))), {
-        paddingTopLeft: [24, map.getSize().y < 430 ? 66 : 60],
-        paddingBottomRight: [24, map.getSize().x < 540 && map.getSize().y > 430 ? 166 : 46],
+        paddingTopLeft: [24, portrait ? 224 : 66],
+        paddingBottomRight: [24, portrait ? 76 : 46],
         maxZoom: map.options.crs?.code === "EPSG:27700" ? 7 : 13, animate: false,
       })
     }

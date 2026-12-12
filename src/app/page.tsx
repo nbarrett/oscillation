@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import Link from "next/link"
 import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 import packageJson from "../../package.json"
@@ -36,19 +37,10 @@ const MapWithCars = dynamic(
     ),
   }
 )
-const ProfileSelector = dynamic(() => import("@/components/ProfileSelector"), { ssr: false })
-const MapLayerSelector = dynamic(() => import("@/components/MapLayerSelector"), { ssr: false })
-const MappingProviderSelector = dynamic(() => import("@/components/MappingProviderSelector"), { ssr: false })
-const StartingPositionSelector = dynamic(() => import("@/components/StartingPositionSelector"), { ssr: false })
-const CarIconSelector = dynamic(() => import("@/components/CarIconSelector"), { ssr: false })
-const PubIconSelector = dynamic(() => import("@/components/PubIconSelector"), { ssr: false })
-const SpireIconSelector = dynamic(() => import("@/components/ChurchIconSelector"), { ssr: false })
-const TowerIconSelector = dynamic(() => import("@/components/TowerIconSelector"), { ssr: false })
-const PhoneIconSelector = dynamic(() => import("@/components/PhoneIconSelector"), { ssr: false })
-const SchoolIconSelector = dynamic(() => import("@/components/SchoolIconSelector"), { ssr: false })
-const ObstructionIconSelector = dynamic(() => import("@/components/ObstructionIconSelector"), { ssr: false })
-const IconDetailToggle = dynamic(() => import("@/components/IconDetailToggle"), { ssr: false })
-const MapPositions = dynamic(() => import("@/components/MapPositions"), { ssr: false })
+const GameSettings = dynamic(() => import("@/components/GameSettings"), {
+  ssr: false,
+  loading: () => <div className="grid min-h-80 place-items-center text-primary"><Loader2 className="animate-spin" aria-label="Loading settings" /></div>,
+})
 const JoinGame = dynamic(() => import("@/components/JoinGame"), { ssr: false })
 const GameSync = dynamic(() => import("@/components/GameSync"), { ssr: false })
 const GameLobby = dynamic(() => import("@/components/GameLobby"), { ssr: false })
@@ -57,25 +49,6 @@ const ChatPanel = dynamic(() => import("@/components/ChatPanel"), { ssr: false }
 const PoiPicker = dynamic(() => import("@/components/PoiPicker"), { ssr: false })
 const ActivityLog = dynamic(() => import("@/components/ActivityLog"), { ssr: false })
 const CardBrowser = dynamic(() => import("@/components/CardBrowser"), { ssr: false })
-
-
-
-
-function ShowAllRoutesToggle() {
-  const showAllRoutes = useGameStore((s) => s.showAllRoutes)
-  const setShowAllRoutes = useGameStore((s) => s.setShowAllRoutes)
-  return (
-    <button
-      onClick={() => setShowAllRoutes(!showAllRoutes)}
-      className={cn(
-        "inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors border",
-        showAllRoutes ? "bg-primary text-primary-foreground" : "hover:bg-muted"
-      )}
-    >
-      <span>Show all routes</span>
-    </button>
-  )
-}
 
 function RoadDataIndicator() {
   const roadDataStatus = useGameStore((s) => s.roadDataStatus)
@@ -123,26 +96,6 @@ interface MobileTab {
   icon: LucideIcon
   active: boolean
   onSelect: () => void
-}
-
-function GameSettingsGrid({ className }: { className: string }) {
-  return (
-    <div className={cn("grid", className)}>
-      <ProfileSelector />
-      <MappingProviderSelector />
-      <MapLayerSelector />
-      <StartingPositionSelector />
-      <CarIconSelector />
-      <IconDetailToggle />
-      <PubIconSelector />
-      <SpireIconSelector />
-      <TowerIconSelector />
-      <PhoneIconSelector />
-      <SchoolIconSelector />
-      <ObstructionIconSelector />
-      <ShowAllRoutesToggle />
-    </div>
-  )
 }
 
 export default function GamePage() {
@@ -243,6 +196,7 @@ export default function GamePage() {
       !inGame && "game-setup",
       inSession && (phase === "playing" || phase === "picking") && "h-dvh overflow-hidden",
     )}>
+      {!inGame && <div className="setup-scene" aria-hidden="true"><Image src="/oscillation-coast.webp" fill preload alt="" /></div>}
       {inGame ? (
         <header className="game-bar">
           <button className="flex items-center gap-2 font-bold" aria-label="Game menu" onClick={() => showMobileView("players")}>
@@ -256,12 +210,12 @@ export default function GamePage() {
               </button>
             )}
             <HowToPlay compact />
-            <button aria-label="Game settings" onClick={() => showMobileView("settings")}><Settings size={19} /></button>
+            <button aria-label="Game settings" className="flex items-center gap-2 text-sm font-bold" onClick={() => showMobileView("settings")}><Settings size={19} /><span className="hidden sm:inline">Settings</span></button>
           </div>
         </header>
       ) : (
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
-        <div className="w-full flex h-14 items-center justify-between px-4">
+      <header className="setup-bar">
+        <div className="w-full flex h-16 items-center justify-between px-4 lg:px-[6vw]">
           <div className="flex items-center gap-3">
             <a
               href="https://labs.os.uk"
@@ -273,9 +227,9 @@ export default function GamePage() {
             </a>
             <div className="flex items-center gap-1.5">
 
-              <h1 className="text-xl font-black tracking-[-0.055em] text-os-purple dark:text-white">Oscillation<span className="text-os-pink">.</span></h1>
+              <h1 className="text-xl font-black tracking-[-0.055em]">Oscillation<span className="text-[#ff5f9a]">.</span></h1>
             </div>
-            <span className="hidden sm:inline-block text-xs text-muted-foreground">
+            <span className="hidden sm:inline-block text-xs text-white/75">
               v{packageJson.version}
             </span>
           </div>
@@ -300,11 +254,11 @@ export default function GamePage() {
       )}>
         {validatingSession ? (
           <div className="flex-1 flex items-center justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <Loader2 className="h-8 w-8 animate-spin text-white" />
           </div>
         ) : !inSession ? (
-          <div className="flex-1 flex items-center justify-center py-8">
-            <JoinGame startingPosition={startingPosition} />
+          <div className="setup-stage">
+            <div className="w-full max-w-2xl"><JoinGame startingPosition={startingPosition} /></div>
           </div>
         ) : phase === "lobby" ? (
           <GameLobby />
@@ -323,34 +277,37 @@ export default function GamePage() {
               </div>
             )}
             <Dialog open={mobileView !== "map"} onOpenChange={open => { if (!open) showMobileView("map") }}>
-              <DialogContent className="max-h-[88dvh] w-[96vw] max-w-2xl overflow-y-auto rounded-2xl bg-card p-4 sm:p-6">
-                <DialogHeader>
-                  <DialogTitle>Game menu</DialogTitle>
-                  <DialogDescription>{race?.opening}</DialogDescription>
+              <DialogContent className="flex max-h-[92dvh] w-[min(94vw,840px)] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-card p-0 sm:rounded-[24px] [&>button]:rounded-full [&>button]:bg-muted [&>button]:p-2">
+                <DialogHeader className="space-y-0 border-b px-5 py-4 text-left sm:px-6">
+                  <DialogTitle className="text-xl font-extrabold tracking-tight">{mobileView === "settings" ? "Game settings" : "Game menu"}</DialogTitle>
+                  <DialogDescription className="sr-only">View the game, players, activity and preferences.</DialogDescription>
                 </DialogHeader>
-                <nav className="flex justify-around rounded-xl bg-muted p-1">
-                  {mobileTabs.map(tab => (
-                    <button key={tab.key} type="button" onClick={tab.onSelect}
-                      className={cn("flex flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold sm:text-sm", tab.active && "bg-card text-primary shadow-sm")}>
-                      <tab.icon size={18} />{tab.label}
-                    </button>
-                  ))}
-                </nav>
-                {mobileView === "inventory" && (phase === "picking" ? <PoiPicker variant="panel" onSelect={() => showMobileView("map")} /> : <GameObjectives />)}
-                {mobileView === "players" && <div onClickCapture={() => showMobileView("map")}><PlayerPositions /></div>}
-                {mobileView === "activity" && <ActivityLog maxRows={50} />}
-                {mobileView === "settings" && (
-                  <>
-                    <div className="relative h-10"><MapPositions /><ThemeToggle /></div>
-                    <GameSettingsGrid className="grid-cols-2 gap-3 sm:grid-cols-3" />
-                    <div className="flex items-center gap-2"><AuthDialog /><UserMenu /></div>
-                  </>
-                )}
-                <div className="flex items-center justify-between border-t pt-3">
-                  <Button variant="ghost" onClick={copyCode} className="gap-2 font-mono">{sessionCode} {copied ? <Check size={15} /> : <Copy size={15} />}</Button>
-                  <Button variant="outline" onClick={() => { showMobileView("map"); handleLeaveGame() }} className="gap-2"><LogOut size={15} /> Leave game</Button>
+                <div className="flex min-h-0 flex-col md:flex-row">
+                  <nav aria-label="Game menu" className="flex shrink-0 gap-1 bg-primary/5 p-2 md:w-44 md:flex-col md:p-3">
+                    {mobileTabs.map(tab => (
+                      <button key={tab.key} type="button" onClick={tab.onSelect} aria-pressed={tab.active}
+                        className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition-colors sm:text-sm md:flex-none md:flex-row md:gap-3 md:px-3 md:py-3", tab.active ? "bg-os-purple text-white shadow-sm" : "hover:bg-card")}>
+                        <tab.icon size={18} />{tab.label}
+                      </button>
+                    ))}
+                  </nav>
+                  <div key={mobileView} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                    {mobileView === "inventory" && (phase === "picking" ? <PoiPicker variant="panel" onSelect={() => showMobileView("map")} /> : <GameObjectives />)}
+                    {mobileView === "players" && <div onClickCapture={() => showMobileView("map")}><PlayerPositions /></div>}
+                    {mobileView === "activity" && (
+                      <>
+                        <p className="mb-3 text-sm text-muted-foreground">{race?.opening}</p>
+                        <ActivityLog maxRows={50} />
+                      </>
+                    )}
+                    {mobileView === "settings" && <GameSettings />}
+                  </div>
                 </div>
-                <a className="text-center text-xs text-muted-foreground" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+                <div className="flex items-center justify-between gap-3 border-t px-3 py-2 sm:px-5">
+                  <Button variant="ghost" onClick={copyCode} aria-label="Copy game code" className="gap-2 font-mono text-primary">{sessionCode} {copied ? <Check size={15} /> : <Copy size={15} />}</Button>
+                  <a className="hidden text-center text-xs text-muted-foreground sm:block" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+                  <Button variant="ghost" onClick={() => { showMobileView("map"); handleLeaveGame() }} className="gap-2 text-muted-foreground hover:text-os-pink"><LogOut size={15} /> Leave game</Button>
+                </div>
               </DialogContent>
             </Dialog>
           </>
@@ -401,21 +358,21 @@ export default function GamePage() {
         </Dialog>
 
         <footer className={cn(
-          "flex flex-col sm:flex-row items-center justify-between gap-2 py-3 text-xs text-muted-foreground text-center",
+          "flex flex-col sm:flex-row items-center justify-between gap-2 py-3 text-xs text-white text-center lg:px-[calc(6vw-1rem)] setup-credits",
           inGame && "hidden",
         )}>
           <p>
-            <a href="https://www.openstreetmap.org/copyright" className="font-medium underline underline-offset-4 hover:text-primary">
+            <a href="https://www.openstreetmap.org/copyright" className="font-medium underline underline-offset-4 hover:no-underline">
               © OpenStreetMap contributors
             </a>
             {" "}&bull;{" "}
-            <a href="https://osdatahub.os.uk" className="font-medium underline underline-offset-4 hover:text-primary">
+            <a href="https://osdatahub.os.uk" className="font-medium underline underline-offset-4 hover:no-underline">
               OS Maps API
             </a>
             {" "}&bull;{" "}
-            <a href="/codebase-evolution-stats.html" className="font-medium underline underline-offset-4 hover:text-primary">
+            <Link href="/evolution" className="font-medium underline underline-offset-4 hover:no-underline">
               Codebase Evolution
-            </a>
+            </Link>
           </p>
           <p>&copy; {new Date().getFullYear()} Oscillation. In memory of Kerry Barrett.</p>
         </footer>

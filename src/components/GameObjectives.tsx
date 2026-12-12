@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Check, Flag, MapPin } from "lucide-react"
+import { pluraliseWithCount } from "@/lib/utils"
 import { useGameStore } from "@/stores/game-store"
 import { CATEGORY_TO_COLOUR, POST_NAMES, POI_CATEGORIES, type PoiCategory } from "@/lib/poi-categories"
 import { colouredSvg, POI_COLOURS } from "@/stores/poi-icons"
@@ -42,7 +43,7 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
       </div>
       <div className="mt-3 flex gap-1.5" aria-hidden="true">
         {posts.map(({ category, held }) => (
-          <span key={category} className="h-1.5 flex-1 rounded-full bg-muted" style={held ? { backgroundColor: POI_COLOURS[category] } : {}} />
+          <span key={category} className="h-1.5 flex-1 rounded-full" style={{ backgroundColor: POI_COLOURS[category], opacity: held ? 1 : 0.16 }} />
         ))}
       </div>
       {[needed, collected].map(items => !!items.length && (
@@ -53,11 +54,11 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
               {token(category, held, 34)}
               <div className="min-w-0 flex-1 leading-tight">
                 <strong className="block text-sm">{POST_NAMES[category]}</strong>
-                {name && name !== POST_NAMES[category] && <span className="block truncate text-xs text-muted-foreground">{name}</span>}
+                {name && name !== POST_NAMES[category] && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{name}</span>}
               </div>
-              <span className="flex items-center gap-1.5 text-xs font-semibold capitalize">
-                <span className="size-2 rounded-full ring-1 ring-black/10" style={{ background: POI_COLOURS[category] }} />
+              <span className="flex w-16 shrink-0 items-center justify-end gap-2 text-xs font-semibold capitalize">
                 {CATEGORY_TO_COLOUR[category]}
+                <span className="size-2.5 rounded-full ring-1 ring-black/10" style={{ background: POI_COLOURS[category] }} />
               </span>
             </div>
           ))}
@@ -65,7 +66,7 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
       ))}
       <div className="mt-3 flex items-center gap-2 border-t pt-3 text-xs font-semibold">
         <Flag size={16} className="shrink-0 text-os-pink" fill="currentColor" />
-        {needed.length ? "Collect all five, then reach the finish." : "All five collected. Head to the finish!"}
+        {needed.length ? pluraliseWithCount(needed.length, "colour") + " to go before the finish." : "All five collected. Head to the finish!"}
       </div>
     </div>
   )
@@ -94,8 +95,8 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
       </TooltipTrigger>
       <TooltipPortal>
         <TooltipContent side="bottom" sideOffset={9} collisionPadding={12}
-          className="z-[5000] w-[330px] max-w-[calc(100vw-24px)] overflow-visible rounded-[20px] border-0 bg-card p-0 shadow-[0_12px_40px_#19104136,0_2px_6px_#18102c25]">
-          <div className="max-h-[calc(100dvh-94px)] overflow-y-auto p-5">{checklist}</div>
+          className="z-[5000] w-[396px] max-w-[calc(100vw-24px)] overflow-visible rounded-[20px] border-0 bg-card p-0 shadow-[0_12px_40px_#19104136,0_2px_6px_#18102c25]">
+          <div className="max-h-[calc(100dvh-94px)] overflow-y-auto overscroll-contain p-4 sm:p-5">{checklist}</div>
           <TooltipArrow width={18} height={9} className="fill-card" />
         </TooltipContent>
       </TooltipPortal>

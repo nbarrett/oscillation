@@ -12,15 +12,7 @@ import { playTurn, setupRace, turnAction, type Race } from "@/server/race-turn"
 import { type Post, type RuleOptions, postKey, postId } from "@/lib/race"
 import { log } from "@/lib/utils"
 
-interface ActivityEntry {
-  type: "token_collected" | "player_joined"
-  playerName: string
-  tokenColour: string | null
-  poiName: string | null
-  poiCategory: string | null
-  timestamp: string
-  message: string
-}
+import type { ActivityEntry } from "@/stores/game-store"
 
 function assertActingTurn<P extends { id: string; name: string }>(
   session: { creatorPlayerId: string | null; currentTurn: number; players: P[] },

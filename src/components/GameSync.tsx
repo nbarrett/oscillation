@@ -16,7 +16,11 @@ export default function GameSync() {
   const lastActivity = useRef<string | null>(null)
   const { data: game } = trpc.game.state.useQuery({ sessionId: sessionId! }, {
     enabled: !!sessionId,
-    refetchInterval: () => document.hidden ? 12000 : 2200,
+    refetchInterval: () => {
+      if (document.hidden) return 12000
+      const { currentPlayerName, localPlayerName, phase } = useGameStore.getState()
+      return phase === "playing" && currentPlayerName !== localPlayerName ? 950 : 2200
+    },
     refetchOnWindowFocus: true,
   })
 
@@ -31,17 +35,19 @@ export default function GameSync() {
     const drive = race?.drive
     const moved = local.race && drive && JSON.stringify(local.race.drive) !== JSON.stringify(drive)
     const players: Player[] = game.players.map(p => {
+      const previous = local.players.find(player => player.name === p.name)
+      const continuing = !changed && previous?.completedRoute
       const animate = moved && drive?.player === p.name && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
       return {
         name: p.name, iconType: p.iconType, position: p.position, tokens: p.tokens,
         visitedPois: p.visitedPois, hasReturnedToStart: p.hasReturnedToStart,
-        previousPosition: animate ? gridKeyToLatLng(drive.start) : null,
-        completedRoute: animate ? driveCoordinates(drive.start, drive.path) : null,
+        previousPosition: animate ? gridKeyToLatLng(drive.start) : continuing ? previous.previousPosition : null,
+        completedRoute: animate ? driveCoordinates(drive.start, drive.path) : continuing || null,
       }
     })
     if (lastActivity.current) {
       for (const entry of game.activityLog) {
-        if (entry.timestamp > lastActivity.current && entry.playerName !== me?.name) {
+        if (entry.type !== "drive" && entry.timestamp > lastActivity.current && entry.playerName !== me?.name) {
           useNotificationStore.getState().addNotification(entry.message, "info")
         }
       }
@@ -61,7 +67,7 @@ export default function GameSync() {
       activePickingCategory: POI_CATEGORIES[game.selectedPois?.length ?? 0] ?? null,
       tokenInventory: game.tokenInventory, activityLog: game.activityLog,
       winnerName: game.players.find(p => p.hasReturnedToStart)?.name ?? (game.phase === "ended" ? drive?.player ?? game.lastMovePlayer : null),
-      remotePreviewPath: current?.id === playerId ? null : game.previewPath,
+      remotePreviewPath: current?.id === playerId ? null : current?.name.startsWith("Bot ") ? race?.routes[0] ?? null : game.previewPath,
       gameTurnState: rolled ? GameTurnState.DICE_ROLLED : GameTurnState.ROLL_DICE,
       diceValues: rolled ? [game.dice1!, game.dice2!] : null,
       diceResult: rolled ? race?.remaining ?? 0 : null,

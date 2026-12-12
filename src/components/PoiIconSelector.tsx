@@ -26,16 +26,18 @@ export default function PoiIconSelector<T extends string>({
   return (
     <div className="space-y-2">
       <Label>{label}</Label>
-      <div className="flex flex-nowrap gap-1.5">
+      <div className="grid grid-cols-5 gap-1.5">
         {options.map((option) => {
           const svgSource = iconDetailMode === "simple" ? option.simpleSvg : option.svg
           return (
             <Tooltip key={option.style}>
               <TooltipTrigger asChild>
                 <button
+                  aria-label={option.label}
+                  aria-pressed={selected === option.style}
                   onClick={() => onSelect(option.style)}
                   className={cn(
-                    "flex items-center justify-center w-9 h-9 rounded-md border-2 transition-all hover:scale-110",
+                    "flex items-center justify-center w-full h-11 rounded-xl border-2 transition-colors",
                     selected === option.style
                       ? "border-primary bg-primary/10 shadow-xs"
                       : "border-muted bg-background hover:border-muted-foreground/30"

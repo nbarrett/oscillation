@@ -5,6 +5,8 @@ import { ObstructionIconStyle } from "./poi-icons";
 export type IconDetailMode = "detailed" | "simple";
 
 interface PoiSettingsState {
+  routeHints: boolean;
+  setRouteHints: (enabled: boolean) => void;
   iconDetailMode: IconDetailMode;
   setIconDetailMode: (mode: IconDetailMode) => void;
   obstructionIconStyle: ObstructionIconStyle;
@@ -14,6 +16,8 @@ interface PoiSettingsState {
 export const usePoiSettingsStore = create<PoiSettingsState>()(
   persist(
     (set) => ({
+      routeHints: true,
+      setRouteHints: (routeHints) => set({ routeHints }),
       iconDetailMode: "detailed",
       setIconDetailMode: (iconDetailMode) => set({ iconDetailMode }),
       obstructionIconStyle: ObstructionIconStyle.BARRIER,

@@ -4,8 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { createPortal } from "react-dom"
 import { useMap } from "react-leaflet"
 import { ChevronDown, GripVertical, LocateFixed, Minus } from "lucide-react"
-import { useCurrentPlayer, useGameStore } from "@/stores/game-store"
-import { useCarStore } from "@/stores/car-store"
+import { useGameStore } from "@/stores/game-store"
+import { useCarMarkerSize } from "@/hooks/use-car-marker-size"
 import { useChatStore } from "@/stores/chat-store"
 import { gridKeyToCenter } from "@/lib/grid-polygon"
 import { nearestRoadPosition } from "@/lib/road-data"
@@ -27,8 +27,8 @@ export default function MovementOverlay({ status, detail, onCycle, children }: M
   const lastWheel = useRef(0)
   const [manual, setManual] = useState<Point | null>(null)
   const [collapsed, setCollapsed] = useState(false)
-  const player = useCurrentPlayer()
-  const carSize = useCarStore(s => s.carSize)
+  const player = useGameStore(s => s.players.find(p => p.completedRoute && p.name !== s.localPlayerName) ?? s.players.find(p => p.name === s.currentPlayerName))
+  const carSize = useCarMarkerSize()
   const chatOpen = useChatStore(s => s.isOpen)
   const me = useGameStore(s => s.localPlayerName)
   const race = useGameStore(s => s.race)

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { MOTORWAY_DECK, type ObstructionToken } from "@/lib/card-decks"
 import { POI_CATEGORIES, classifyChurch } from "@/lib/poi-categories"
 import { gridKeyToLatLng } from "@/lib/road-data"
-import { addToken, inlandDistances, legalRoutes, postId, takeTokens, type RaceBoard, type Racer } from "@/lib/race"
+import { addToken, inlandDistances, legalRoutes, rankedRoutes, postId, takeTokens, type RaceBoard, type Racer } from "@/lib/race"
 import { playTurn, setupRace, transitTargets, turnAction } from "@/server/race-turn"
 
 const key = (n: number) => (510000 + n * 1000) + "-230000"
@@ -49,6 +49,28 @@ function fixture(name = "Riley") {
 
 afterEach(() => vi.restoreAllMocks())
 
+describe("co-driver route advice", () => {
+  it("ranks a token ahead of an empty route and explains which one", () => {
+    const { paths, hint } = rankedRoutes(board(), 4, 3, [posts[0]], [], new Set(), new Set(), null)
+    expect(paths[0]).toEqual([3, 2, 1])
+    expect(hint?.collected).toEqual(["tower"])
+    expect(hint?.target).toBeNull()
+  })
+
+  it("does not promise a depleted token or offer advice on a forced move", () => {
+    const empty = rankedRoutes(board(), 4, 3, [posts[0]], [], new Set(), new Set(), null, { [postId(posts[0])]: 0 })
+    expect(empty.hint?.collected).toEqual([])
+    expect(empty.hint?.distance).toBeNull()
+    expect(rankedRoutes(board(), 0, 1, posts, [], new Set(), new Set(), null).hint).toBeNull()
+  })
+
+  it("prefers the finish for a complete collection", () => {
+    const { hint, paths } = rankedRoutes(board(), 8, 1, posts, posts.map(postId), new Set(), new Set(), null)
+    expect(paths[0]).toEqual([7])
+    expect(hint?.won).toBe(true)
+  })
+})
+
 describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
   it("requires a roll and rejects a client-supplied path index", () => {
     const { session, race } = fixture(name)
@@ -66,7 +88,8 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     expect(result.players[0].data.visitedPois).toEqual(posts.map(postId))
     expect(Object.values(stock)).toEqual([1, 1, 1, 1, 1])
     expect(result.data.phase).toBe("ended")
-    expect(race.view.drive).toEqual({ start: key(0), player: name, car: "FERRARI_RED", path: [1, 2, 3, 4, 5, 6, 7].map(key) })
+    expect(race.view.recap?.message).toBe(name + " rolled 3 + 4 and drove 7 squares to 517E 230N.")
+    expect(race.view.drive).toEqual({ start: key(0), player: name, car: "FERRARI_RED", roll: [3, 4], revision: 1, path: [1, 2, 3, 4, 5, 6, 7].map(key) })
   })
 
   it("does not collect adjacent posts, duplicates or depleted tokens", () => {
@@ -130,13 +153,29 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     expect(race.view.routes.length).toBeGreaterThan(0)
   })
 
+  it("reports both legs of an edge move as one roll", () => {
+    const { move, session, race, player } = fixture(name)
+    race.board.nodes[8].exit = "A"
+    race.board.nodes[10].exit = "B"
+    race.decks.edge = ["edge-B-1st-clockwise"]
+    player.node = 7
+    move([8])
+    race.paths = [[11, 12]]
+    const { data } = playTurn(session, race, { kind: "move", index: 0 })
+    expect(race.view.recap?.message).toBe(name + " rolled 3 + 4 and drove 3 squares via the edge to 522E 230N.")
+    expect(data.activityLog).toContainEqual(expect.objectContaining({ message: name + " continued inland for 2 squares to 522E 230N." }))
+  })
+
   it("draws a station card only when the drive ends at a station", () => {
-    const { move, race } = fixture(name)
+    const { move, race, session } = fixture(name)
     race.board.railway = { nodes: board().nodes, stops: { 1: key(1), 9: key(9) } }
     race.decks.motorway = ["mw-E-1st-railway"]
     move([1])
     expect(race.view.rides).toEqual([key(9)])
     expect(race.view.drawn?.deck).toBe("motorway")
+    expect(race.view.recap).toBeNull()
+    playTurn(session, race, { kind: "ride", index: 0 })
+    expect(race.view.recap?.message).toBe(name + " rolled 3 + 4 and took the train to 519E 230N.")
   })
 
   it.each([
@@ -149,6 +188,7 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     race.decks.chance = [card]
     const { data, result } = move([1, 2, 3])
     expect(result.cards.map(c => c.id)).toEqual([card])
+    if (card === "chance-car-crash") expect(race.view.recap?.message).toContain("A card moved them to 510E 230N.")
     expect([data.currentTurn, player.missed, player.node, rival.missed]).toEqual([turn, missed, destination, 0])
   })
 

@@ -24,7 +24,12 @@ export function turnPanelPosition({ map, panel, car, carSize, route, chat, manua
   const center = car.x - width / 2
   const middle = car.y - carSize * 0.3 - height / 2
   const side = carSize * 0.6 + 18
+  const firstRow = route.reduce((top, p) => Math.min(top, p.y), map.height)
+  const lastRow = route.reduce((bottom, p) => Math.max(bottom, p.y), 0)
   const candidates = [
+    ...(route.length ? [{ x: center, y: firstRow - height - 52 }, { x: center, y: lastRow + 38 }] : []),
+    ...(chat ? [{ x: center, y: chat.y - height - 8 }] : []),
+    { x: center, y: 76 },
     { x: center, y: car.y + 26 },
     { x: center, y: car.y - carSize * 0.7 - height - 22 },
     { x: car.x + side, y: middle },
@@ -38,9 +43,10 @@ export function turnPanelPosition({ map, panel, car, carSize, route, chat, manua
   function score({ x, y }: Point) {
     const overlaps = (box: Box) => x + width > box.x && x < box.x + box.width && y + height > box.y && y < box.y + box.height
     const coversCar = overlaps({ x: car.x - side + 6, y: car.y - carSize * 0.7 - 12, width: side * 2 - 12, height: carSize * 0.7 + 28 })
-    const covered = route.filter(p => p.x > x - 28 && p.x < x + width + 28 && p.y > y - 28 && p.y < y + height + 28)
-    const distance = Math.hypot(center - x, middle - y)
-    const coversTools = (x < 86 && y < 80) || (chat && overlaps(chat))
+    const covered = route.filter(p => p.x > x - 38 && p.x < x + width + 28 && p.y > y - 28 && p.y < y + height + 46)
+    const belowOnPhone = map.width < 540 && y > car.y
+    const distance = Math.hypot(center - x, middle - y) + (belowOnPhone ? height / 2 : 0)
+    const coversTools = (x < 160 && y < 72) || (chat && overlaps(chat))
     return distance + covered.length * 1000 + (coversCar ? 100000 : 0) + (coversTools ? 200000 : 0)
   }
 

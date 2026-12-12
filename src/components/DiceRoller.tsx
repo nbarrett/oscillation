@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Dices, ChevronLeft, ChevronRight, ArrowRight, Loader2 } from "lucide-react"
+import { Dices, ChevronLeft, ChevronRight, ArrowRight, Loader2, MapPin } from "lucide-react"
 import { useGameStore } from "@/stores/game-store"
 import { useDeckStore } from "@/stores/deck-store"
 import { trpc } from "@/lib/trpc/client"
@@ -23,6 +23,7 @@ export default function DiceRoller() {
   const index = useGameStore(s => s.previewPathIndex)
   const cycle = useGameStore(s => s.cyclePreviewPath)
   const missed = useDeckStore(s => s.missedTurns[turn ?? ""] ?? 0)
+  const moving = useGameStore(s => s.players.find(p => p.completedRoute && p.name !== s.localPlayerName)?.name ?? null)
   const [tokens, setTokens] = useState<TokenCollection[]>([])
   const [cards, setCards] = useState<GameCard[]>([])
   const utils = trpc.useUtils()
@@ -46,7 +47,10 @@ export default function DiceRoller() {
   const action = !dice ? "roll" : block ? "block" : ride ? "ride" : "move"
   const label = !dice ? missed ? "Miss turn" : "Roll dice" : block ? dice[0] < 5 ? "Place" : "Remove" : ride ? "Ride" : !route ? "Pass" : "Drive"
   const description = block ? obstructionType(block.color).label + " block" : ride ? "Free ride" : "Route"
-  const status = !myTurn ? turn + "’s turn" : !dice ? "Your turn" : count ? description + " " + (index + 1) + "/" + count : "Road blocked"
+  const recap = !dice && race.recap && race.recap.player !== me ? race.recap : null
+  const continuing = race.drive?.revision === race.revision && race.drive.player === turn && !!dice && !!route
+  const rollingTotal = dice ? race.bonus.reduce((sum, value) => sum + value, dice[0] + dice[1]) : 0
+  const status = moving && recap ? moving + " is driving" : !myTurn ? turn + "’s turn" : !dice ? "Your turn" : count ? description + " " + (index + 1) + "/" + count : "Road blocked"
   const execute = (choice: number) => {
     const { playerId, sessionId } = useGameStore.getState()
     if (!playerId || !sessionId || !myTurn || play.isPending) return
@@ -57,11 +61,28 @@ export default function DiceRoller() {
   return (
     <>
       <MovementOverlay key={turn} status={status} detail={detail} onCycle={browse}>
-        {(myTurn || dice || rolling) && (
+        {recap && (
+          <div aria-live="polite" className="turn-recap">
+            {moving && race.drive?.roll ? moving + (race.drive.previousSquares ? " is continuing inland for " : " rolled " + race.drive.roll.join(" + ") + " and is moving ") + pluraliseWithCount(race.drive.path.length, "square") + "." : (
+              <button type="button" className="flex w-full items-center gap-3 text-left" title={"Find " + recap.player + " on the map"}
+                onClick={() => useGameStore.getState().setPlayerZoomRequest(recap.player)}>
+                <span className="flex-1">{recap.message}</span>
+                <MapPin className="shrink-0 text-primary" size={17} aria-label={"Find " + recap.player} />
+              </button>
+            )}
+          </div>
+        )}
+        {((myTurn && !(moving && recap)) || dice || rolling) && (
           <div className="turn-controls">
             {(dice || rolling) && (
               <div className="turn-dice" aria-label={dice?.join(" and ") ?? "Rolling"}>
                 <DiceDisplay dice1={dice?.[0] ?? 5} dice2={dice?.[1] ?? 3} isRolling={rolling} />
+              </div>
+            )}
+            {!myTurn && dice && (
+              <div className="text-sm font-medium" aria-live="polite">
+                <strong className="block">{turn}{continuing ? " continues inland" : " rolled " + rollingTotal}</strong>
+                <span className="text-xs text-muted-foreground">{block ? "Choosing a roadblock" : ride ? "Choosing a stop" : route ? "Planning a drive" : "Road blocked"}</span>
               </div>
             )}
             {myTurn && count > 1 && (

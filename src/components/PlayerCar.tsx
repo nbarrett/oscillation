@@ -1,13 +1,13 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import L from "leaflet"
-import { Marker, Popup } from "react-leaflet"
+import { Marker, Tooltip } from "react-leaflet"
 import { useGameStore, Player } from "@/stores/game-store"
 import { nearestRoadPosition } from "@/lib/road-data"
-import { carImageForStyle, useCarStore } from "@/stores/car-store"
+import { carImageForStyle } from "@/stores/car-store"
 import PlayerMoveRoute from "./PlayerMoveRoute"
-import { useShallow } from "zustand/react/shallow"
+import { useCarMarkerSize } from "@/hooks/use-car-marker-size"
 
 function createCarIcon(iconType: string, isActive: boolean, carWidth: number): L.DivIcon {
   const carHeight = Math.round(carWidth * 0.65)
@@ -81,45 +81,36 @@ function createCarIcon(iconType: string, isActive: boolean, carWidth: number): L
   })
 }
 
-interface PlayerCarProps {
-  player: Player
-}
-
-
-export default function PlayerCar({ player }: PlayerCarProps) {
-  const markerRef = useRef<L.Marker>(null)
+export default function PlayerCar({ player }: { player: Player }) {
   const currentPlayerName = useGameStore((s) => s.currentPlayerName)
   const localPlayerName = useGameStore((s) => s.localPlayerName)
-  const { carSize } = useCarStore(useShallow((s) => ({ carSize: s.carSize })))
+  const carSize = useCarMarkerSize()
 
   const [animatedPosition, setAnimatedPosition] = useState<[number, number] | null>(null)
   const route = player.completedRoute
   const roadsReady = useGameStore(s => s.roadDataStatus === "loaded")
   const parked = roadsReady ? nearestRoadPosition(...player.position) ?? player.position : player.position
-  const active = player.name === currentPlayerName
+  const active = player.name === currentPlayerName || !!route
 
   const icon = useMemo(
     () => createCarIcon(player.iconType || CAR_FALLBACK, active, carSize),
     [player.iconType, active, carSize]
   )
 
-  const eventHandlers = useMemo(
-    () => ({
-      mouseover() {
-        markerRef.current?.openPopup()
-      },
-    }),
-    []
-  )
-
   useEffect(() => {
-    if (!route || route.length < 2) return
+    if (!route) return
+    if (route.length < 2) {
+      useGameStore.getState().playerRouteReceived(player.name)
+      return
+    }
     const distances = [0]
     for (let i = 1; i < route.length; i++) {
       distances.push(distances[i - 1] + L.latLng(route[i - 1]).distanceTo(route[i]))
     }
     const distance = distances[distances.length - 1]
-    const duration = Math.min(1600, 400 + distance * 0.15)
+    const { botDelay, localPlayerName } = useGameStore.getState()
+    const duration = player.name === localPlayerName ? Math.min(1600, 400 + distance * 0.15)
+      : Math.min(player.name.startsWith("Bot ") ? botDelay * 0.8 : 2800, 1400 + distance * 0.18)
     const start = performance.now()
     let index = 1
     let frame = requestAnimationFrame(advance)
@@ -143,21 +134,18 @@ export default function PlayerCar({ player }: PlayerCarProps) {
 
   const isLocalPlayer = localPlayerName === player.name
 
-  function popupCaption() {
-    return isLocalPlayer ? `${player.name} (You)` : player.name
-  }
+  const caption = isLocalPlayer ? `${player.name} (You)` : player.name
 
   return (
     <Marker
-      position={route ? animatedPosition ?? route[0] : parked}
+      position={route?.length ? animatedPosition ?? route[0] : parked}
       icon={icon}
       zIndexOffset={active ? 600 : 100}
       riseOnHover
-      eventHandlers={eventHandlers}
-      ref={markerRef}
+      alt={caption}
     >
-      <PlayerMoveRoute player={player} />
-      <Popup className="custom-popup" offset={[0, -50]}>{popupCaption()}</Popup>
+      <PlayerMoveRoute player={player} destination={parked} />
+      <Tooltip className="poi-tooltip" direction="top" offset={[0, -carSize * 0.6]}>{caption}</Tooltip>
     </Marker>
   )
 }
