@@ -25,9 +25,8 @@ jobs:
             flyctl certs show "$host" -a "$FLY_APP" > /dev/null 2>&1 || flyctl certs add "$host" -a "$FLY_APP"
           done
 
-      - name: Report sign-in address override
-        run: |
-          flyctl secrets list -a "$FLY_APP" | grep -oE "(NEXTAUTH_URL|AUTH_URL|AUTH_TRUST_HOST)" || echo "No address override is set"
+      - name: Set sign-in address for the next deploy
+        run: flyctl secrets set AUTH_URL=https://oscillation.uk --stage -a "$FLY_APP"
 
       - name: Wait for secure connections
         run: |

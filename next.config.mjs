@@ -3,12 +3,25 @@ import { fileURLToPath } from "node:url"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+const siteUrl = "https://oscillation.uk"
+const formerHosts = ["oscillation.fly.dev", "www.oscillation.uk"]
+
+const formerHostRedirects = formerHosts.map(host => ({
+  source: "/:path((?!api/|_next/).*)",
+  has: [{ type: "host", value: host }],
+  destination: `${siteUrl}/:path`,
+  permanent: true,
+}))
+
 const nextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   outputFileTracingIncludes: { "/api/trpc/*": ["./db/*.osm.json.gz"] },
   output: "standalone",
-  redirects: async () => [{ source: "/codebase-evolution-stats.html", destination: "/evolution", permanent: true }],
+  redirects: async () => [
+    ...formerHostRedirects,
+    { source: "/codebase-evolution-stats.html", destination: "/evolution", permanent: true },
+  ],
   images: {
     unoptimized: true,
   },

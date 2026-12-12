@@ -3,7 +3,7 @@
 > **Period:** 31 January - 3 March 2026
 > **Commits:** 80 (active development period)
 > **Repository:** [github.com/nbarrett/oscillation](https://github.com/nbarrett/oscillation)
-> **Live:** [oscillation.fly.dev](https://oscillation.fly.dev)
+> **Live:** [oscillation.uk](https://oscillation.uk)
 
 ---
 

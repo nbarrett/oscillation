@@ -78,14 +78,14 @@ jobs:
           sleep 15
 
           echo "Checking app homepage..."
-          curl -sf https://oscillation.fly.dev/ | grep -q "_next" || {
+          curl -sf https://oscillation.uk/ | grep -q "_next" || {
             echo "FAIL: Next.js app not responding"
             exit 1
           }
           echo "PASS: Homepage loads"
 
           echo "Checking tRPC health endpoint..."
-          HEALTH=$(curl -sf "https://oscillation.fly.dev/api/trpc/health.check" 2>&1) || {
+          HEALTH=$(curl -sf "https://oscillation.uk/api/trpc/health.check" 2>&1) || {
             echo "FAIL: Health endpoint not responding"
             echo "Response: $HEALTH"
             exit 1

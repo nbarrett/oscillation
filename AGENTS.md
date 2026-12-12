@@ -77,7 +77,7 @@ These rules MUST be followed in EVERY session without exception:
 Oscillation is a multiplayer board game played on real OS Maps of Britain. Players roll dice, move cars along A/B roads on a 1km grid, visit POIs (pubs, churches, phone boxes, schools), and draw cards.
 
 - **Repository**: https://github.com/nbarrett/oscillation
-- **Hosting**: Fly.io (https://oscillation.fly.dev)
+- **Hosting**: Fly.io (https://oscillation.uk)
 - **Dev port**: 3002
 
 ## Tech Stack
