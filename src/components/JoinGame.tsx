@@ -333,8 +333,6 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   function chooseBoard(choice: typeof STARTING_BOARDS[number]) {
     selectLocation(choice)
     setAreaSize(choice.areaSize)
-    setRandomStagingPosts(true)
-    setBotCount(choice.areaSize === "tutorial" ? 0 : 2)
     setCreateStep(2)
   }
 
@@ -484,7 +482,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                     onClick={() => chooseBoard(board)}
                     className="rounded-xl border bg-muted/60 p-3 text-left text-sm transition-colors hover:border-primary hover:bg-primary/10">
                     <strong>{board.name}</strong>
-                    <span className="mt-1 block text-xs text-muted-foreground">{AREA_SIZE_PRESETS[board.areaSize].label} · {board.areaSize === "tutorial" ? "Solo" : "2 bots"}</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{AREA_SIZE_PRESETS[board.areaSize].label} · {AREA_SIZE_PRESETS[board.areaSize].widthKm}x{AREA_SIZE_PRESETS[board.areaSize].heightKm} km</span>
                   </button>
                 ))}
               </div>
