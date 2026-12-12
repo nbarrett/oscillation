@@ -17,7 +17,7 @@ const DB_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_MEMORY_TILES = 400;
 const MAX_MEMORY_AREAS = 12;
 const DB_CACHE_RETRY_MS = 10 * 60 * 1000;
-const DB_CACHE_VERSION = "v1";
+const DB_CACHE_VERSION = "v2";
 const JUNCTION_LINK_METRES = 60;
 const JUNCTION_MERGE_METRES = 600;
 const JUNCTION_CELL_DEGREES = 0.002;
@@ -304,6 +304,10 @@ function memoryTile(tileKey: string): WfsFeature[] | null {
   return cached && Date.now() - cached.timestamp < CACHE_TTL_MS ? cached.features : null;
 }
 
+export function uniqueFeatures(features: WfsFeature[]): WfsFeature[] {
+  return [...new Map(features.map((feature) => [JSON.stringify(feature.geometry), feature])).values()];
+}
+
 async function layerFeatures(layer: Layer, bounds: Bounds, key: string): Promise<WfsFeature[]> {
   const tiles = tilesFor(layer, bounds);
   const missing = tiles
@@ -314,15 +318,7 @@ async function layerFeatures(layer: Layer, bounds: Bounds, key: string): Promise
     remember(tileCache, tileKey, { features, timestamp: Date.now() }, MAX_MEMORY_TILES);
   }
   const tileFeatures = await Promise.all(tiles.map((tile) => cachedTile(layer, tile, key)));
-  const seen = new Set<unknown>();
-  const features: WfsFeature[] = [];
-  for (const feature of tileFeatures.flat()) {
-    const id = feature.properties.OBJECTID;
-    if (id != null && seen.has(id)) continue;
-    seen.add(id);
-    features.push(feature);
-  }
-  return features;
+  return uniqueFeatures(tileFeatures.flat());
 }
 
 function lines(geometry: WfsFeature["geometry"]): [number, number][][] {
