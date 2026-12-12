@@ -4,13 +4,7 @@ import { useRef, useEffect } from "react"
 import { useGameStore, type ActivityEntry } from "@/stores/game-store"
 import { cn } from "@/lib/cn"
 
-const TOKEN_HEX: Record<string, string> = {
-  blue: "#2563eb",
-  black: "#374151",
-  pink: "#ec4899",
-  yellow: "#ca8a04",
-  green: "#16a34a",
-}
+import { TOKEN_HEX } from "@/stores/poi-icons"
 
 function formatTime(iso: string): string {
   try {

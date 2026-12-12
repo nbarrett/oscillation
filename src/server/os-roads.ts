@@ -60,7 +60,6 @@ interface Layer {
 const ROAD_LAYERS: Layer[] = [
   { typeName: "Zoomstack_RoadsNational", types: null, idOffset: 1_000_000_000, tileLat: 0.25, tileLng: 0.4 },
   { typeName: "Zoomstack_RoadsRegional", types: null, idOffset: 2_000_000_000, tileLat: 0.2, tileLng: 0.32 },
-  { typeName: "Zoomstack_RoadsLocal", types: ["Minor"], idOffset: 3_000_000_000, tileLat: 0.05, tileLng: 0.08 },
 ];
 
 const STATION_LAYER: Layer = { typeName: "Zoomstack_RailwayStations", types: null, idOffset: 4_000_000_000, tileLat: 0.5, tileLng: 0.8 };
@@ -344,7 +343,6 @@ function classify(layerType: string, number: string | null): { type: "A" | "B" |
   if (layerType === "Motorway" || number?.startsWith("M")) return { type: "M", highway: "motorway" };
   if (layerType === "A Road" || layerType === "Primary" || number?.startsWith("A")) return { type: "A", highway: "primary" };
   if (layerType === "B Road" || number?.startsWith("B")) return { type: "B", highway: "secondary" };
-  if (layerType === "Minor") return { type: "B", highway: "unclassified" };
   return null;
 }
 

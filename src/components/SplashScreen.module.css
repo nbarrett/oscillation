@@ -1,0 +1,187 @@
+.screen {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background: var(--color-os-purple);
+}
+
+.screen .board {
+  z-index: -2;
+  object-fit: cover;
+  object-position: 45% 54%;
+}
+
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, var(--color-os-purple) 0%, #443d8de6 20%, #443d8d7a 35%, transparent 53%),
+    linear-gradient(0deg, #00152bd9, transparent 15%);
+}
+
+.content {
+  min-height: 100dvh;
+  padding: clamp(26px, 5.5vh, 72px) 6vw max(24px, 4vh, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 36px;
+}
+
+.credit, .footer, .footer a, .actions {
+  display: flex;
+  align-items: center;
+}
+
+.credit {
+  gap: 12px;
+  text-transform: uppercase;
+  font-size: clamp(11px, 0.85vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.17em;
+}
+
+.credit img { border-radius: 10px; padding: 2px 4px; background: white; }
+
+.intro h1 span {
+  color: var(--color-os-pink);
+}
+
+.intro {
+  width: fit-content;
+  padding-bottom: 9vh;
+  text-shadow: 0 3px 18px #00173780;
+}
+
+.intro h1 {
+  font-size: 7.45vw;
+  letter-spacing: -0.048em;
+  font-weight: 850;
+  line-height: 1.03;
+  margin-left: -0.045em;
+}
+
+.intro p {
+  max-width: min(30vw, 24em);
+  margin: 1.15em 0 1.8em;
+  font-size: clamp(17px, 1.45vw, 27px);
+  line-height: 1.5;
+  font-weight: 500;
+  color: white;
+  text-wrap: balance;
+}
+
+.actions {
+  gap: 12px;
+}
+
+.actions button {
+  gap: 10px;
+  height: clamp(52px, 4.3vw, 72px);
+  border-radius: 16px;
+  font-size: clamp(16px, 1.2vw, 22px);
+  padding: 0 clamp(18px, 1.9vw, 36px);
+  font-weight: 750;
+}
+
+.actions .start {
+  color: white;
+  background: var(--color-os-pink);
+  box-shadow: inset 0 2px 0 #fff8, 0 4px 0 #830637, 0 10px 22px #01183566;
+}
+
+.actions .guide {
+  color: white;
+  background: #231e53a8;
+  border: 1px solid #fff6;
+  backdrop-filter: blur(14px);
+}
+
+.actions button:hover {
+  box-shadow: 0 0 0 2px white, 0 6px 24px #18104366;
+  transform: translateY(-2px);
+}
+
+.actions button:active {
+  transform: translateY(2px);
+}
+
+.footer {
+  justify-content: space-between;
+  font-size: clamp(12px, 0.9vw, 16px);
+  color: #edf6ff;
+  font-weight: 500;
+  text-shadow: 0 2px 6px #001835;
+}
+
+.footer a {
+  gap: 8px;
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .intro {
+    animation: enter 650ms ease-out both;
+  }
+  .board {
+    animation: approach 1.8s ease-out both;
+  }
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(15px); }
+}
+
+@keyframes approach {
+  from { transform: scale(1.035); }
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .intro { padding-bottom: 0; }
+  .intro h1 { font-size: 15vh; }
+  .intro p { margin-block: 0.7em 1em; }
+}
+
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  .screen .board {
+    height: 65% !important;
+    top: auto !important;
+    object-position: 78% center;
+  }
+  .screen::before {
+    background: linear-gradient(var(--color-os-purple) 35%, transparent 53%, transparent 86%, #00162fea);
+  }
+  .content {
+    justify-content: flex-start;
+    align-items: center;
+    gap: clamp(14px, 3.2vh, 44px);
+    padding: max(20px, 4vh, env(safe-area-inset-top)) 4vw max(16px, env(safe-area-inset-bottom));
+  }
+  .intro {
+    text-align: center;
+    padding-bottom: 0;
+  }
+  .intro h1 { font-size: min(16vw, 10vh); }
+  .intro p {
+    max-width: 28em;
+    margin: 0.65em auto 1.3em;
+    font-size: clamp(15px, 2vh, 22px);
+  }
+  .actions { justify-content: center; gap: 9px; }
+  .actions button { padding-inline: 14px; font-size: 15px; gap: 6px; height: 48px; }
+  .start svg:last-child { display: none; }
+  .footer { flex-direction: column; margin-top: auto; gap: 6px; flex-wrap: wrap; justify-content: center; }
+}
+
+@media (max-height: 490px) and (orientation: landscape) {
+  .content { gap: 14px; padding: 16px 4vw; }
+  .intro { padding-bottom: 0; }
+  .intro p { max-width: 40vw; font-size: 14px; margin-block: 0.6em 1em; }
+  .actions button { height: 40px; padding-inline: 12px; font-size: 14px; }
+  .start svg:last-child { display: none; }
+}

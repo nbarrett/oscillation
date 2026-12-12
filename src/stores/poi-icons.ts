@@ -1,12 +1,16 @@
+import { POI_CATEGORIES, CATEGORY_TO_COLOUR } from "@/lib/poi-categories"
 import { type PoiIconOption } from "./poi-types";
 
 export const POI_COLOURS = {
   pub: "#2563eb",
-  spire: "#711894",
+  spire: "#202733",
   tower: "#ec4899",
-  phone: "#ca8a04",
+  phone: "#e5a000",
   school: "#16a34a",
 } as const;
+
+export const TOKEN_COLOURS = POI_CATEGORIES.map(category => CATEGORY_TO_COLOUR[category])
+export const TOKEN_HEX = Object.fromEntries(POI_CATEGORIES.map(category => [CATEGORY_TO_COLOUR[category], POI_COLOURS[category]]))
 
 export function colouredSvg(svgTemplate: string, colour: string, size: number): string {
   return svgTemplate

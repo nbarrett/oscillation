@@ -46,8 +46,7 @@ function DiceFaceSVG({ value }: { value: 1 | 2 | 3 | 4 | 5 | 6 }) {
     ],
   }
 
-  const isOdd = value % 2 === 1
-  const pipColor = isOdd ? "#4f3a8c" : "#e91e63"
+  const pipColor = value === 1 ? "var(--color-os-pink)" : "var(--color-os-purple)"
   const pips = pipPositions[value] || []
 
   return (
@@ -84,7 +83,7 @@ export function Dice3D({ value, isRolling, className }: Dice3DProps) {
           "dice-cube",
           isRolling && "dice-rolling"
         )}
-        style={!isRolling ? { transform: rotation } : undefined}
+        style={isRolling ? {} : { transform: rotation }}
       >
         <div className="dice-face dice-face-1"><DiceFaceSVG value={1} /></div>
         <div className="dice-face dice-face-2"><DiceFaceSVG value={2} /></div>

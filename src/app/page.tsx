@@ -4,26 +4,25 @@ import Image from "next/image"
 import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 import packageJson from "../../package.json"
-import { Loader2, Gamepad2, ChevronDown, Settings, Users, LogOut, Copy, Check, Trophy, MessageCircle, ScrollText, Shuffle, Map as MapIcon, MapPin, type LucideIcon } from "lucide-react"
+import SplashScreen, { HowToPlay } from "@/components/SplashScreen"
+import { Clapperboard, Loader2, Menu, Settings, Users, LogOut, Copy, Check, Trophy, ScrollText, Shuffle, MapPin, type LucideIcon } from "lucide-react"
 import { AuthDialog } from "@/components/auth/auth-dialog"
 import { UserMenu } from "@/components/auth/user-menu"
 import { useMapStore } from "@/stores/map-store"
 import { useGameStore } from "@/stores/game-store"
-import { useChatStore } from "@/stores/chat-store"
 import { carImageForStyle } from "@/stores/car-store"
 import { trpc } from "@/lib/trpc/client"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { cn } from "@/lib/cn"
 import { cancelRoadDataLoad, loadRoadData } from "@/lib/road-data"
 import { AREA_SIZE_PRESETS } from "@/lib/area-size"
 import { useShallow } from "zustand/react/shallow"
-import { useMediaQuery } from "@/hooks/use-media-query"
 
-const DiceRoller = dynamic(() => import("@/components/DiceRoller"), { ssr: false })
+import { type Drive } from "@/lib/race"
+
+const DriveReplay = dynamic(() => import("@/components/DriveReplay"), { ssr: false })
 const PlayerPositions = dynamic(() => import("@/components/PlayerPositions"), { ssr: false })
 const GameObjectives = dynamic(() => import("@/components/GameObjectives"), { ssr: false })
 const MapWithCars = dynamic(
@@ -58,8 +57,8 @@ const ChatPanel = dynamic(() => import("@/components/ChatPanel"), { ssr: false }
 const PoiPicker = dynamic(() => import("@/components/PoiPicker"), { ssr: false })
 const ActivityLog = dynamic(() => import("@/components/ActivityLog"), { ssr: false })
 const CardBrowser = dynamic(() => import("@/components/CardBrowser"), { ssr: false })
-const MovementOverlay = dynamic(() => import("@/components/MovementOverlay"), { ssr: false })
-const SplashScreen = dynamic(() => import("@/components/SplashScreen"), { ssr: false })
+
+
 
 
 function ShowAllRoutesToggle() {
@@ -116,23 +115,6 @@ function RoadDataIndicator() {
   )
 }
 
-function ChatToggleButton({ onClick }: { onClick: () => void }) {
-  const unreadCount = useChatStore((s) => s.unreadCount)
-  return (
-    <button
-      onClick={onClick}
-      className="absolute bottom-4 right-4 z-1000 p-2.5 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 transition-colors"
-    >
-      <MessageCircle className="h-5 w-5" />
-      {unreadCount > 0 && (
-        <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs rounded-full h-5 w-5 flex items-center justify-center font-bold">
-          {unreadCount > 9 ? "9+" : unreadCount}
-        </span>
-      )}
-    </button>
-  )
-}
-
 type MobileView = "map" | "inventory" | "players" | "activity" | "settings"
 
 interface MobileTab {
@@ -168,14 +150,10 @@ export default function GamePage() {
   const { sessionId, sessionCode, playerId, phase, winnerName, leaveSession, creatorPlayerId } = useGameStore(useShallow((s) => ({ sessionId: s.sessionId, sessionCode: s.sessionCode, playerId: s.playerId, phase: s.phase, winnerName: s.winnerName, leaveSession: s.leaveSession, creatorPlayerId: s.creatorPlayerId })))
   const { data: tokenData } = trpc.token.getRawToken.useQuery()
   const { data: locations } = trpc.locations.getAll.useQuery()
-  const [settingsExpanded, setSettingsExpanded] = useState(false)
-  const [activityExpanded, setActivityExpanded] = useState(false)
-  const isDesktop = useMediaQuery("(min-width: 768px)")
+  const race = useGameStore(s => s.race)
   const [cardsOpen, setCardsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [dismissedVictoryKey, setDismissedVictoryKey] = useState<string | null>(null)
-  const [chatOpen, setChatOpen] = useState(false)
-  const [chatWidth, setChatWidth] = useState(320)
+  const [replay, setReplay] = useState<Drive | null>(null)
   const [mobileView, setMobileView] = useState<MobileView>("map")
   const [showSplash, setShowSplash] = useState(true)
 
@@ -208,8 +186,8 @@ export default function GamePage() {
     }
   }, [tokenData, setAccessToken])
 
-  const victoryKey = phase === "ended" && winnerName ? `${sessionId}:${winnerName}` : null
-  const showVictory = victoryKey !== null && victoryKey !== dismissedVictoryKey
+  const showVictory = phase === "ended" && !!winnerName && !replay
+  const lastDrive = race?.drive ?? null
 
   function handleLeaveGame() {
     if (sessionId && playerId) {
@@ -237,7 +215,7 @@ export default function GamePage() {
   }
 
   function handleVictoryClose() {
-    setDismissedVictoryKey(victoryKey)
+    showMobileView("map")
     handleLeaveGame()
   }
 
@@ -245,7 +223,6 @@ export default function GamePage() {
   const inSession = !!sessionId && sessionCheck.isFetched && !!sessionCheck.data
   const inGame = inSession && (phase === "playing" || phase === "picking")
   const mobileTabs: MobileTab[] = [
-    { key: "map", label: "Map", icon: MapIcon, active: mobileView === "map", onSelect: () => showMobileView("map") },
     { key: "inventory", label: phase === "picking" ? "Places" : "Inventory", icon: MapPin, active: mobileView === "inventory", onSelect: () => showMobileView("inventory") },
     { key: "players", label: "Players", icon: Users, active: mobileView === "players", onSelect: () => showMobileView("players") },
     ...(phase === "playing" ? [
@@ -263,8 +240,26 @@ export default function GamePage() {
   return (
     <div className={cn(
       "min-h-dvh bg-background flex flex-col",
+      !inGame && "game-setup",
       inSession && (phase === "playing" || phase === "picking") && "h-dvh overflow-hidden",
     )}>
+      {inGame ? (
+        <header className="game-bar">
+          <button className="flex items-center gap-2 font-bold" aria-label="Game menu" onClick={() => showMobileView("players")}>
+            <Menu size={21} /><span className="hidden sm:inline">Oscillation<span className="text-white">.</span></span>
+          </button>
+          {phase === "playing" && <GameObjectives onOpen={() => showMobileView("inventory")} />}
+          <div className="ml-auto flex items-center gap-1">
+            {lastDrive && (
+              <button aria-label="3D replay" className="flex items-center gap-2 whitespace-nowrap text-sm font-bold" onClick={() => setReplay(lastDrive)}>
+                <Clapperboard size={19} /> <span className="hidden sm:inline">3D replay</span>
+              </button>
+            )}
+            <HowToPlay compact />
+            <button aria-label="Game settings" onClick={() => showMobileView("settings")}><Settings size={19} /></button>
+          </div>
+        </header>
+      ) : (
       <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
         <div className="w-full flex h-14 items-center justify-between px-4">
           <div className="flex items-center gap-3">
@@ -274,60 +269,25 @@ export default function GamePage() {
               rel="noopener noreferrer"
               className="shrink-0"
             >
-              <div className="relative h-8 w-[80px] bg-white rounded p-0.5">
-                <Image
-                  width={120}
-                  height={40}
-                  src="https://labs.os.uk/static/media/os-logo.svg"
-                  alt="Ordnance Survey"
-                  className="h-full w-full object-contain"
-                />
-              </div>
+              <Image width={38} height={38} src="/favicon.ico" alt="Ordnance Survey" className="rounded-lg bg-white px-1" unoptimized />
             </a>
             <div className="flex items-center gap-1.5">
-              <Gamepad2 className="h-6 w-6 text-primary" />
-              <h1 className="text-xl font-bold tracking-tight text-primary">Oscillation</h1>
+
+              <h1 className="text-xl font-black tracking-[-0.055em] text-os-purple dark:text-white">Oscillation<span className="text-os-pink">.</span></h1>
             </div>
             <span className="hidden sm:inline-block text-xs text-muted-foreground">
               v{packageJson.version}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            {inSession && sessionCode && (phase === "playing" || phase === "picking") && (
-              <div className="hidden sm:flex items-center gap-2 mr-2">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="flex items-center gap-1.5 cursor-help">
-                      <Users className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-mono text-sm font-medium">{sessionCode}</span>
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent>Game code - share with friends to join</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={copyCode}>
-                      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{copied ? "Copied!" : "Copy game code"}</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleLeaveGame}>
-                      <LogOut className="h-3 w-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Leave game</TooltipContent>
-                </Tooltip>
-              </div>
-            )}
+            <HowToPlay compact />
             {inSession && <AuthDialog />}
             <UserMenu />
             <ThemeToggle />
           </div>
         </div>
       </header>
+      )}
 
       {inSession && <GameSync />}
       {inSession && (phase === "playing" || phase === "picking") && playerId === creatorPlayerId && <BotTurnPlayer />}
@@ -335,7 +295,7 @@ export default function GamePage() {
       <main className={cn(
         "w-full max-w-[100vw] overflow-x-hidden flex-1 flex flex-col min-h-0",
         inGame
-          ? "px-0 py-0 md:px-4 md:py-3 gap-0 md:gap-3"
+          ? "p-0"
           : "px-2 md:px-4 py-2 md:py-3 gap-2 md:gap-3",
       )}>
         {validatingSession ? (
@@ -350,178 +310,49 @@ export default function GamePage() {
           <GameLobby />
         ) : (phase === "picking" || phase === "playing") ? (
           <>
-            {phase === "picking" && isDesktop === true && <PoiPicker />}
-            {phase === "playing" && (
-            <Card className="hidden md:block">
-              <CardContent className="p-3 lg:p-4 space-y-3">
-                <div className="flex flex-wrap items-center gap-3 lg:gap-4">
-                  <PlayerPositions />
-                  <div className="hidden lg:block h-8 w-px bg-border" />
-                  {isDesktop === true && <DiceRoller />}
-                  <button
-                    onClick={() => setActivityExpanded(!activityExpanded)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors",
-                      "hover:bg-muted border",
-                      activityExpanded && "bg-muted"
-                    )}
-                  >
-                    <ScrollText className="h-4 w-4" />
-                    <span className="hidden lg:inline">Activity</span>
-                    <ChevronDown
-                      className={cn(
-                        "h-3 w-3 transition-transform duration-200",
-                        activityExpanded && "rotate-180"
-                      )}
-                    />
-                  </button>
-                  <button
-                    onClick={() => setCardsOpen(true)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors",
-                      "hover:bg-muted border",
-                    )}
-                  >
-                    <Shuffle className="h-4 w-4" />
-                    <span className="hidden lg:inline">Cards</span>
-                  </button>
-                  <div className="ml-auto">
-                    <button
-                      onClick={() => setSettingsExpanded(!settingsExpanded)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors",
-                        "hover:bg-muted border",
-                        settingsExpanded && "bg-muted"
-                      )}
-                    >
-                      <Settings className="h-4 w-4" />
-                      <span className="hidden lg:inline">Settings</span>
-                      <ChevronDown
-                        className={cn(
-                          "h-3 w-3 transition-transform duration-200",
-                          settingsExpanded && "rotate-180"
-                        )}
-                      />
+            <div className="flex min-h-0 flex-1">
+              <div className="game-map relative min-w-0 flex-1">
+                <MapWithCars />
+                {phase === "playing" && <RoadDataIndicator />}
+                {phase === "playing" && <ChatPanel />}
+              </div>
+            </div>
+            {phase === "picking" && (
+              <div className="game-tray">
+                <PoiPicker variant="strip" onSelect={() => showMobileView("inventory")} />
+              </div>
+            )}
+            <Dialog open={mobileView !== "map"} onOpenChange={open => { if (!open) showMobileView("map") }}>
+              <DialogContent className="max-h-[88dvh] w-[96vw] max-w-2xl overflow-y-auto rounded-2xl bg-card p-4 sm:p-6">
+                <DialogHeader>
+                  <DialogTitle>Game menu</DialogTitle>
+                  <DialogDescription>{race?.opening}</DialogDescription>
+                </DialogHeader>
+                <nav className="flex justify-around rounded-xl bg-muted p-1">
+                  {mobileTabs.map(tab => (
+                    <button key={tab.key} type="button" onClick={tab.onSelect}
+                      className={cn("flex flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold sm:text-sm", tab.active && "bg-card text-primary shadow-sm")}>
+                      <tab.icon size={18} />{tab.label}
                     </button>
-                  </div>
-                </div>
-                <GameObjectives />
-
-            <div
-              className={cn(
-                "grid transition-all duration-300 ease-in-out",
-                settingsExpanded ? "grid-rows-[1fr] opacity-100 mt-4" : "grid-rows-[0fr] opacity-0"
-              )}
-            >
-              <div className="overflow-hidden">
-                <div className="pt-4 pb-1 border-t">
-                  <GameSettingsGrid className="grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3" />
-                </div>
-              </div>
-            </div>
-
-            <div
-              className={cn(
-                "grid transition-all duration-300 ease-in-out",
-                activityExpanded ? "grid-rows-[1fr] opacity-100 mt-2" : "grid-rows-[0fr] opacity-0"
-              )}
-            >
-              <div className="overflow-hidden">
-                <div className="border-t">
-                  <ActivityLog maxRows={8} />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-            )}
-
-            {isDesktop === false && (
-              <div className={cn("shrink-0 border-b bg-background", mobileView !== "map" && "hidden")}>
-                {phase === "picking" && <PoiPicker variant="strip" />}
-                {phase === "playing" && (
-                  <div className="px-2 py-1.5 flex items-center gap-2 overflow-x-auto">
-                    <DiceRoller />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <Card className={cn(
-              "overflow-hidden flex-1 min-h-0 rounded-none border-x-0 border-t-0 md:flex-none md:rounded-lg md:border",
-              mobileView !== "map" && "max-md:hidden",
-            )}>
-              <CardContent className="p-0 h-full">
-                <div className="h-full md:h-[calc(100vh-280px)] min-h-[240px] flex">
-                  <div className="flex-1 relative min-w-0">
-                    <MapWithCars />
-                    {phase === "playing" && <MapPositions />}
-                    {phase === "playing" && <RoadDataIndicator />}
-                    {phase === "playing" && <MovementOverlay />}
-                    {phase === "playing" && !chatOpen && <ChatToggleButton onClick={() => setChatOpen(true)} />}
-                  </div>
-                  {phase === "playing" && (
-                    <ChatPanel
-                      isOpen={chatOpen}
-                      onClose={() => {
-                        setChatOpen(false)
-                        refreshMapSize()
-                      }}
-                      width={chatWidth}
-                      onWidthChange={setChatWidth}
-                    />
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {mobileView !== "map" && (
-              <div className="md:hidden flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
-                {mobileView === "inventory" && (phase === "picking" ? <PoiPicker variant="panel" /> : <GameObjectives wrap />)}
-                {mobileView === "players" && (
-                  <div onClickCapture={() => showMobileView("map")}>
-                    <PlayerPositions />
-                  </div>
-                )}
+                  ))}
+                </nav>
+                {mobileView === "inventory" && (phase === "picking" ? <PoiPicker variant="panel" onSelect={() => showMobileView("map")} /> : <GameObjectives />)}
+                {mobileView === "players" && <div onClickCapture={() => showMobileView("map")}><PlayerPositions /></div>}
                 {mobileView === "activity" && <ActivityLog maxRows={50} />}
                 {mobileView === "settings" && (
-                  <div className="space-y-4">
-                    {sessionCode && (
-                      <div className="flex items-center gap-2">
-                        <Users className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm text-muted-foreground">Game code</span>
-                        <span className="font-mono text-sm font-medium">{sessionCode}</span>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={copyCode}>
-                          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                        </Button>
-                        <Button variant="outline" size="sm" className="ml-auto" onClick={handleLeaveGame}>
-                          <LogOut className="h-4 w-4 mr-1.5" />
-                          Leave game
-                        </Button>
-                      </div>
-                    )}
-                    <GameSettingsGrid className="grid-cols-1 gap-4" />
-                  </div>
+                  <>
+                    <div className="relative h-10"><MapPositions /><ThemeToggle /></div>
+                    <GameSettingsGrid className="grid-cols-2 gap-3 sm:grid-cols-3" />
+                    <div className="flex items-center gap-2"><AuthDialog /><UserMenu /></div>
+                  </>
                 )}
-              </div>
-            )}
-
-            <nav className="md:hidden shrink-0 border-t bg-background flex justify-around px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-              {mobileTabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={tab.onSelect}
-                  className={cn(
-                    "flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-md text-[11px] font-medium transition-colors",
-                    tab.active ? "text-primary bg-primary/10" : "text-muted-foreground",
-                  )}
-                >
-                  <tab.icon className="h-5 w-5" />
-                  <span>{tab.label}</span>
-                </button>
-              ))}
-            </nav>
+                <div className="flex items-center justify-between border-t pt-3">
+                  <Button variant="ghost" onClick={copyCode} className="gap-2 font-mono">{sessionCode} {copied ? <Check size={15} /> : <Copy size={15} />}</Button>
+                  <Button variant="outline" onClick={() => { showMobileView("map"); handleLeaveGame() }} className="gap-2"><LogOut size={15} /> Leave game</Button>
+                </div>
+                <a className="text-center text-xs text-muted-foreground" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+              </DialogContent>
+            </Dialog>
           </>
         ) : null}
 
@@ -533,36 +364,36 @@ export default function GamePage() {
           />
         )}
 
-        <Dialog open={showVictory} onOpenChange={(isOpen) => { if (!isOpen) setDismissedVictoryKey(victoryKey) }}>
-          <DialogContent className="sm:max-w-md">
+        {replay && <DriveReplay drive={replay} onClose={() => setReplay(null)} />}
+        <Dialog open={showVictory} onOpenChange={(isOpen) => { if (!isOpen) handleVictoryClose() }}>
+          <DialogContent className="w-[92vw] max-w-sm rounded-2xl bg-card">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-2xl">
                 <Trophy className="h-7 w-7 text-yellow-500" />
-                Game Over!
+                Finish line
               </DialogTitle>
               <DialogDescription>
-                The game has ended
+                The race is over.
               </DialogDescription>
             </DialogHeader>
             <div className="text-center space-y-4 py-4">
-              {winningPlayer && (
-                <div className="flex flex-col items-center gap-3">
-                  <Image
-                    width={112}
-                    height={64}
+              <div className="flex flex-col items-center gap-3">
+                  {winningPlayer && <Image
+                    width={224}
+                    height={128}
                     src={carImageForStyle(winningPlayer.iconType)}
                     alt="winner car"
-                    className="h-16 w-28 object-contain"
-                  />
-                  <div className="text-xl font-bold text-primary">
+                    className="h-28 w-56 object-contain drop-shadow-xl"
+                  />}
+                  <div className="text-3xl font-black text-primary">
                     {winnerName} wins!
                   </div>
-                </div>
-              )}
+              </div>
               <p className="text-sm text-muted-foreground">
-                All objectives completed and returned to start
+                Five different tokens and first across the finish line.
               </p>
             </div>
+            {lastDrive && <Button variant="outline" onClick={() => setReplay(lastDrive)}><Clapperboard />3D replay</Button>}
             <Button className="w-full" onClick={handleVictoryClose}>
               Back to Menu
             </Button>
@@ -570,13 +401,12 @@ export default function GamePage() {
         </Dialog>
 
         <footer className={cn(
-          "flex flex-col sm:flex-row items-center justify-between gap-2 py-3 text-xs text-muted-foreground",
-          inSession && (phase === "playing" || phase === "picking") && "hidden md:flex",
+          "flex flex-col sm:flex-row items-center justify-between gap-2 py-3 text-xs text-muted-foreground text-center",
+          inGame && "hidden",
         )}>
           <p>
-            Built with{" "}
-            <a href="https://create.t3.gg" className="font-medium underline underline-offset-4 hover:text-primary">
-              T3 Stack
+            <a href="https://www.openstreetmap.org/copyright" className="font-medium underline underline-offset-4 hover:text-primary">
+              © OpenStreetMap contributors
             </a>
             {" "}&bull;{" "}
             <a href="https://osdatahub.os.uk" className="font-medium underline underline-offset-4 hover:text-primary">

@@ -14,16 +14,16 @@ interface BngBox {
 let pathfindingBox: BngBox | null = null
 const neighborArrayCache = new Map<string, string[]>()
 
-function bngBoxFromBounds(gameBounds: GameBounds): BngBox {
+export function bngBoxFromBounds(gameBounds: GameBounds): BngBox {
   const corners = gameBounds.corners.map((c) => {
     const [easting, northing] = proj4("EPSG:4326", BNG, [c.lng, c.lat])
     return [easting, northing] as [number, number]
   })
   return {
-    minE: Math.floor(Math.min(...corners.map(([ce]) => ce)) / 1000) * 1000 + 500,
-    maxE: Math.floor(Math.max(...corners.map(([ce]) => ce)) / 1000) * 1000 + 500,
-    minN: Math.floor(Math.min(...corners.map(([, cn]) => cn)) / 1000) * 1000 + 500,
-    maxN: Math.floor(Math.max(...corners.map(([, cn]) => cn)) / 1000) * 1000 + 500,
+    minE: Math.round(Math.min(...corners.map(([ce]) => ce)) / 1000) * 1000 + 500,
+    maxE: Math.round(Math.max(...corners.map(([ce]) => ce)) / 1000) * 1000 - 500,
+    minN: Math.round(Math.min(...corners.map(([, cn]) => cn)) / 1000) * 1000 + 500,
+    maxN: Math.round(Math.max(...corners.map(([, cn]) => cn)) / 1000) * 1000 - 500,
   }
 }
 
@@ -38,7 +38,7 @@ export function isGridOutsideBounds(gridKey: string, gameBounds: GameBounds | nu
 
 export interface RoadSegment {
   id: number;
-  type: 'A' | 'B' | 'M';
+  type: "A" | "B" | "M";
   highway: string;
   ref?: string;
   coordinates: [number, number][];
@@ -55,10 +55,7 @@ export function classifyRoadType(highway: string, ref?: string | null): "A" | "B
   if (highway === "trunk" || highway === "trunk_link" || highway === "primary" || highway === "primary_link") return "A"
   if (
     highway === "secondary" ||
-    highway === "secondary_link" ||
-    highway === "tertiary" ||
-    highway === "tertiary_link" ||
-    highway === "unclassified"
+    highway === "secondary_link"
   ) {
     return "B"
   }
@@ -98,7 +95,7 @@ export interface RoadDataCache {
   timestamp: number;
 }
 
-const STORAGE_KEY = "oscillation-road-data-v6";
+const STORAGE_KEY = "oscillation-road-data-v7";
 const STORAGE_MAX_AGE = 24 * 60 * 60 * 1000;
 
 let roadDataCache: RoadDataCache | null = null;
@@ -576,7 +573,7 @@ function gridLineCrossings(from: [number, number], to: [number, number]): number
   return result;
 }
 
-function buildRoadGraph(roads: RoadSegment[]): RoadGraph {
+export function buildRoadGraph(roads: RoadSegment[]): RoadGraph {
   const graph: RoadGraph = { coords: [], grids: [], edges: [], gridNodes: new Map() };
   const nodeIds = new Map<string, number>();
   const nodeRoads: Array<Set<number>> = [];
@@ -682,7 +679,7 @@ function ensureRoadGraph(): RoadGraph | null {
   return roadGraph;
 }
 
-function buildRoadNetwork(graph: RoadGraph): RoadNetwork {
+export function buildRoadNetwork(graph: RoadGraph): RoadNetwork {
   const parent = graph.coords.map((_, id) => id);
   const find = (id: number): number => {
     let root = id;
@@ -816,6 +813,11 @@ export function nearestRoadPosition(lat: number, lng: number): [number, number] 
   if (!graph) return null;
   const node = nearestNodeInGrids(graph, [lat, lng], [latLngToGridKey(lat, lng)]);
   return node >= 0 ? graph.coords[node] : null;
+}
+
+export function driveCoordinates(start: string, path: string[]): [number, number][] {
+  const origin = gridKeyToLatLng(start)
+  return roadPathThroughGrids(nearestRoadPosition(...origin) ?? origin, path, start)
 }
 
 export function roadPathThroughGrids(

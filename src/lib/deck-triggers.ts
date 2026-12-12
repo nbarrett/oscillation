@@ -1,6 +1,6 @@
 import proj4 from "proj4"
 import { type GameBounds } from "@/lib/area-size"
-import { isNearMotorway } from "@/lib/road-data"
+import { bngBoxFromBounds, motorwayJunctions, latLngToGridKey } from "@/lib/road-data"
 
 const BNG = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs"
 
@@ -50,67 +50,33 @@ export function isOutsideBounds(
 ): boolean {
   if (!gameBounds) return false
 
-  const bngCorners = cornersToBng(gameBounds.corners)
-  const minE = Math.floor(Math.min(...bngCorners.map(([e]) => e)) / 1000) * 1000 + 500
-  const maxE = Math.floor(Math.max(...bngCorners.map(([e]) => e)) / 1000) * 1000 + 500
-  const minN = Math.floor(Math.min(...bngCorners.map(([, n]) => n)) / 1000) * 1000 + 500
-  const maxN = Math.floor(Math.max(...bngCorners.map(([, n]) => n)) / 1000) * 1000 + 500
-
+  const { minE, maxE, minN, maxN } = bngBoxFromBounds(gameBounds)
   const [e, n] = gridKeyToBng(gridKey)
-
   return e < minE || e > maxE || n < minN || n > maxN
 }
 
-export function isOnBoardEdge(
-  gridKey: string,
-  gameBounds: GameBounds | null
-): boolean {
-  if (!gameBounds) return false
-
-  const bngCorners = cornersToBng(gameBounds.corners)
-  const minE = Math.floor(Math.min(...bngCorners.map(([e]) => e)) / 1000) * 1000 + 500
-  const maxE = Math.floor(Math.max(...bngCorners.map(([e]) => e)) / 1000) * 1000 + 500
-  const minN = Math.floor(Math.min(...bngCorners.map(([, n]) => n)) / 1000) * 1000 + 500
-  const maxN = Math.floor(Math.max(...bngCorners.map(([, n]) => n)) / 1000) * 1000 + 500
-
-  const [e, n] = gridKeyToBng(gridKey)
-
-  return (e === minE || e === maxE || n === minN || n === maxN) &&
-    e >= minE && e <= maxE && n >= minN && n <= maxN
+export function isOnBoardEdge(gridKey: string, gameBounds: GameBounds | null): boolean {
+  return !!gameBounds && boundaryEdge(gridKey, gameBounds) !== null
 }
 
-export function boundaryEdge(
-  gridKey: string,
-  gameBounds: GameBounds
-): "N" | "S" | "E" | "W" | null {
-  const bngCorners = cornersToBng(gameBounds.corners)
-  const minE = Math.floor(Math.min(...bngCorners.map(([e]) => e)) / 1000) * 1000 + 500
-  const maxE = Math.floor(Math.max(...bngCorners.map(([e]) => e)) / 1000) * 1000 + 500
-  const minN = Math.floor(Math.min(...bngCorners.map(([, n]) => n)) / 1000) * 1000 + 500
-  const maxN = Math.floor(Math.max(...bngCorners.map(([, n]) => n)) / 1000) * 1000 + 500
-
+export function boundaryEdge(gridKey: string, gameBounds: GameBounds): "N" | "S" | "E" | "W" | null {
+  const { minE, maxE, minN, maxN } = bngBoxFromBounds(gameBounds)
   const [e, n] = gridKeyToBng(gridKey)
-
-  if (n >= maxN) return "N"
-  if (n <= minN) return "S"
-  if (e >= maxE) return "E"
-  if (e <= minE) return "W"
+  if (e < minE || e > maxE || n < minN || n > maxN) return null
+  if (n === maxN) return "N"
+  if (n === minN) return "S"
+  if (e === maxE) return "E"
+  if (e === minE) return "W"
   return null
 }
 
 export function boundaryGridKeys(gameBounds: GameBounds): string[] {
-  const bngCorners = cornersToBng(gameBounds.corners)
-  const minE = Math.floor(Math.min(...bngCorners.map(([e]) => e)) / 1000) * 1000
-  const maxE = Math.floor(Math.max(...bngCorners.map(([e]) => e)) / 1000) * 1000
-  const minN = Math.floor(Math.min(...bngCorners.map(([, n]) => n)) / 1000) * 1000
-  const maxN = Math.floor(Math.max(...bngCorners.map(([, n]) => n)) / 1000) * 1000
-
+  const { minE, maxE, minN, maxN } = bngBoxFromBounds(gameBounds)
   const keys: string[] = []
-  for (let e = minE; e <= maxE; e += 1000) keys.push(`${e}-${minN}`)
-  for (let n = minN + 1000; n <= maxN; n += 1000) keys.push(`${maxE}-${n}`)
-  for (let e = maxE - 1000; e >= minE; e -= 1000) keys.push(`${e}-${maxN}`)
-  for (let n = maxN - 1000; n > minN; n -= 1000) keys.push(`${minE}-${n}`)
-
+  for (let e = minE; e <= maxE; e += 1000) keys.push(e - 500 + "-" + (maxN - 500))
+  for (let n = maxN - 1000; n >= minN; n -= 1000) keys.push(maxE - 500 + "-" + (n - 500))
+  for (let e = maxE - 1000; e >= minE; e -= 1000) keys.push(e - 500 + "-" + (minN - 500))
+  for (let n = minN + 1000; n < maxN; n += 1000) keys.push(minE - 500 + "-" + (n - 500))
   return keys
 }
 
@@ -124,6 +90,7 @@ export function firstPathTrigger(
     if (isOnBoardEdge(gridKey, gameBounds)) {
       return { type: "edge", gridKey, stepsUsed: i + 1 }
     }
+    if (i !== path.length - 1) continue
     const mwResult = isOnMotorwayOrRailway(gridKey, railwayStations)
     if (mwResult.triggered) {
       return { type: "motorway", gridKey, stepsUsed: i + 1 }
@@ -137,9 +104,8 @@ export function isOnMotorwayOrRailway(
   railwayStations?: Array<{ lat: number; lng: number }>
 ): { triggered: boolean; type: "motorway" | "railway" | null } {
   const [e, n] = gridKey.split("-").map(Number)
-  const [lng, lat] = proj4(BNG, "EPSG:4326", [e + 500, n + 500])
 
-  if (isNearMotorway(lat, lng)) {
+  if (motorwayJunctions().some(j => latLngToGridKey(j.lat, j.lng) === gridKey)) {
     return { triggered: true, type: "motorway" }
   }
 

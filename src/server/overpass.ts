@@ -1,6 +1,8 @@
 import { log } from "@/lib/utils";
-import { POI_CATEGORIES, MIN_POIS_PER_CATEGORY, classifyChurch, type PoiCategory, type PoiValidationResult } from "@/lib/poi-categories";
-import { motorwayOverpassClause } from "@/server/motorway-filter";
+import { classifyChurch, type PoiCategory } from "@/lib/poi-categories";
+import { readFile } from "node:fs/promises"
+import { gunzipSync } from "node:zlib"
+import { type GameBounds } from "@/lib/area-size"
 import { db } from "@/server/db";
 
 const OVERPASS_ENDPOINTS = [
@@ -12,10 +14,8 @@ const OVERPASS_ENDPOINTS = [
 
 const FETCH_TIMEOUT_MS = 30000;
 const HEDGE_DELAY_MS = 2500;
-const AB_ROAD_RADIUS_M = 150;
 
-const poiCache = new Map<string, { result: PoiValidationResult; expiresAt: number }>();
-const POI_CACHE_TTL_MS = 10 * 60 * 1000;
+
 const POI_DB_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface OverpassElement {
@@ -139,7 +139,7 @@ function classifyElement(tags: Record<string, string>, elementId: number): PoiCa
   if (tags["amenity"] === "place_of_worship" && tags["religion"] === "christian") {
     return classifyChurch(tags, elementId);
   }
-  if (tags["building"] === "cathedral") return "spire";
+  if (tags["building"] === "cathedral") return classifyChurch(tags, elementId);
   if (tags["amenity"] === "telephone" || tags["emergency"] === "phone") return "phone";
   if (tags["amenity"] === "school" || tags["amenity"] === "college") return "school";
   return null;
@@ -151,46 +151,6 @@ export interface PoiCandidate {
   name: string | null;
   lat: number;
   lng: number;
-}
-
-function buildCombinedQuery(bbox: string): string {
-  return [
-    "[out:json][timeout:45];",
-    "(",
-    `node["amenity"="pub"](${bbox});`,
-    `node["amenity"="place_of_worship"]["religion"="christian"](${bbox});`,
-    `way["amenity"="place_of_worship"]["religion"="christian"](${bbox});`,
-    `way["building"="cathedral"](${bbox});`,
-    `node["amenity"="telephone"](${bbox});`,
-    `node["emergency"="phone"](${bbox});`,
-    `node["amenity"="school"](${bbox});`,
-    `way["amenity"="school"](${bbox});`,
-    `node["amenity"="college"](${bbox});`,
-    `way["amenity"="college"](${bbox});`,
-    ");",
-    "out center tags;",
-  ].join("");
-}
-
-function buildValidationQuery(bbox: string): string {
-  return [
-    `[out:json][timeout:25];`,
-    `(`,
-    `node["amenity"="pub"](${bbox});`,
-    `node["amenity"="place_of_worship"]["religion"="christian"](${bbox});`,
-    `way["amenity"="place_of_worship"]["religion"="christian"](${bbox});`,
-    `way["building"="cathedral"](${bbox});`,
-    `node["amenity"="telephone"](${bbox});`,
-    `node["emergency"="phone"](${bbox});`,
-    `node["amenity"="school"](${bbox});`,
-    `way["amenity"="school"](${bbox});`,
-    `node["amenity"="college"](${bbox});`,
-    `way["amenity"="college"](${bbox});`,
-    `way["highway"~"^(motorway|motorway_link)$"](${bbox});`,
-    `way["railway"="rail"](${bbox});`,
-    `);`,
-    `out tags;`,
-  ].join("");
 }
 
 interface ClassifyResult {
@@ -223,139 +183,48 @@ function classifyElements(data: OverpassResponse): ClassifyResult {
   return { counts, candidates, hasMotorway: false, hasRailway: false };
 }
 
-export async function checkOnABRoad(lat: number, lng: number): Promise<boolean> {
+async function areaElements({ south, west, north, east }: GameBounds): Promise<OverpassElement[]> {
+  const extract = [
+    { name: "cambridge", south: 52.015, north: 52.345, west: -0.21, east: 0.41 },
+    { name: "oxford", south: 51.62, north: 51.89, west: -1.48, east: -1.04 },
+    { name: "canterbury", south: 51.14, north: 51.42, west: 0.84, east: 1.31 },
+  ].find(b => south >= b.south && north <= b.north && west >= b.west && east <= b.east)
+  if (extract) {
+    const archive = await readFile(process.cwd() + "/db/" + extract.name + ".osm.json.gz")
+    return JSON.parse(gunzipSync(archive).toString())
+  }
+  const bbox = [south, west, north, east].map(n => n.toFixed(5)).join(",")
+  const cacheKey = "board-v2:" + bbox
+  const cached = await db.poiValidationCache.findUnique({ where: { cacheKey } })
+  if (cached && Date.now() - cached.validatedAt.getTime() < POI_DB_CACHE_TTL_MS) {
+    return cached.result as unknown as OverpassElement[]
+  }
   const query = [
-    "[out:json][timeout:25];",
-    `way(around:${AB_ROAD_RADIUS_M},${lat},${lng})["highway"~"^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified)$"];`,
-    "out ids 1;",
-  ].join("");
-  const result = await queryOverpass(query);
-  return result.elements.length > 0;
-}
-
-export async function validatePoiCoverage(
-  south: number,
-  west: number,
-  north: number,
-  east: number,
-  startLat: number,
-  startLng: number,
-): Promise<PoiValidationResult> {
-  const bbox = `${south},${west},${north},${east}`;
-  const cacheKey = `${bbox}|${startLat.toFixed(5)},${startLng.toFixed(5)}`;
-
-  const memCached = poiCache.get(cacheKey);
-  if (memCached && memCached.expiresAt > Date.now()) {
-    log.debug("POI validation (mem cache):", memCached.result.counts);
-    return memCached.result;
-  }
-
-  const dbCached = await db.poiValidationCache.findUnique({ where: { cacheKey } }).catch(() => null);
-  if (dbCached && Date.now() - dbCached.validatedAt.getTime() < POI_DB_CACHE_TTL_MS) {
-    const result = dbCached.result as unknown as PoiValidationResult;
-    log.debug("POI validation (db cache):", result.counts);
-    poiCache.set(cacheKey, { result, expiresAt: Date.now() + POI_CACHE_TTL_MS });
-    return result;
-  }
-
+    "[out:json][timeout:38];(",
+    `nwr["amenity"~"^(pub|place_of_worship|telephone|school|college)$"](${bbox});`,
+    `node["emergency"="phone"](${bbox});way["building"="cathedral"](${bbox});`,
+    ");out tags center;(",
+    `way["railway"="rail"](${bbox});way["waterway"~"^(river|canal)$"](${bbox});`,
+    `way["route"="ferry"]["motor_vehicle"!="no"](${bbox});way["power"="line"](${bbox});`,
+    `way["highway"]["ref"~"^[AB]"]["bridge"="yes"](${bbox});`,
+    `way["boundary"="administrative"]["admin_level"~"^(6|8)$"](${bbox});`,
+    ");out tags geom;",
+  ].join("")
   try {
-    const [data, onABRoad] = await Promise.all([
-      queryOverpass(buildValidationQuery(bbox), 35_000),
-      checkOnABRoad(startLat, startLng),
-    ]);
-
-    const counts: Record<PoiCategory, number> = { pub: 0, spire: 0, tower: 0, phone: 0, school: 0 };
-    let hasMotorway = false;
-    let hasRailway = false;
-
-    for (const el of data.elements) {
-      const tags = el.tags ?? {};
-      if (tags["highway"] === "motorway" || tags["highway"] === "motorway_link") {
-        hasMotorway = true;
-        continue;
-      }
-      if (tags["railway"] === "rail") {
-        hasRailway = true;
-        continue;
-      }
-      const category = classifyElement(tags, el.id);
-      if (category) counts[category]++;
-    }
-
-    const missing = POI_CATEGORIES.filter((cat) => counts[cat] === 0);
-    const insufficient = POI_CATEGORIES.filter((cat) => counts[cat] > 0 && counts[cat] < MIN_POIS_PER_CATEGORY);
-
-    log.debug("POI validation:", counts, "missing:", missing, "insufficient:", insufficient, "motorway:", hasMotorway, "railway:", hasRailway, "onABRoad:", onABRoad);
-
-    const result: PoiValidationResult = {
-      valid: missing.length === 0 && insufficient.length === 0 && hasMotorway && hasRailway && onABRoad,
-      counts,
-      missing,
-      insufficient,
-      hasMotorway,
-      hasRailway,
-      onABRoad,
-    };
-
-    poiCache.set(cacheKey, { result, expiresAt: Date.now() + POI_CACHE_TTL_MS });
+    const { elements } = await queryOverpass(query, 45000)
+    const result = JSON.parse(JSON.stringify(elements))
     await db.poiValidationCache.upsert({
-      where: { cacheKey },
-      create: { cacheKey, result: JSON.parse(JSON.stringify(result)) },
-      update: { result: JSON.parse(JSON.stringify(result)), validatedAt: new Date() },
-    }).catch((err: unknown) => {
-      log.warn("validatePoiCoverage: failed to write db cache —", err instanceof Error ? err.message : String(err));
-    });
-
-    return result;
-  } catch (err) {
-    if (dbCached) {
-      const result = dbCached.result as unknown as PoiValidationResult;
-      log.warn(`validatePoiCoverage: Overpass failed, returning stale db cache from ${dbCached.validatedAt.toISOString()}`);
-      return result;
-    }
-    throw err;
+      where: { cacheKey }, create: { cacheKey, result }, update: { result, validatedAt: new Date() },
+    }).catch(error => log.warn("Unable to cache map features", error))
+    return elements
+  } catch (error) {
+    if (cached) return cached.result as unknown as OverpassElement[]
+    throw error
   }
 }
 
-const poiCandidateCache = new Map<string, { candidates: PoiCandidate[]; expiresAt: number }>();
-
-export async function fetchPoiCandidates(
-  south: number,
-  west: number,
-  north: number,
-  east: number,
-): Promise<PoiCandidate[]> {
-  const bbox = `${south},${west},${north},${east}`;
-
-  const cached = poiCandidateCache.get(bbox);
-  if (cached && cached.expiresAt > Date.now()) {
-    log.debug("POI candidates (cached):", cached.candidates.length);
-    return cached.candidates;
-  }
-
-  const data = await queryOverpass(buildCombinedQuery(bbox));
-  const { candidates } = classifyElements(data);
-
-  log.debug("POI candidates fetched:", candidates.length);
-  poiCandidateCache.set(bbox, { candidates, expiresAt: Date.now() + POI_CACHE_TTL_MS });
-
-  return candidates;
-}
-
-export function prewarmPoiCandidates(
-  south: number,
-  west: number,
-  north: number,
-  east: number,
-): void {
-  const bbox = `${south},${west},${north},${east}`;
-  const cached = poiCandidateCache.get(bbox);
-  if (cached && cached.expiresAt > Date.now()) {
-    log.debug("POI prewarm: cache already warm for", bbox);
-    return;
-  }
-  log.info("POI prewarm: fetching candidates in background for", bbox);
-  fetchPoiCandidates(south, west, north, east).catch((err) => {
-    log.warn("POI prewarm: background fetch failed —", err instanceof Error ? err.message : String(err));
-  });
+export async function boardFeatures(bounds: GameBounds) {
+  const elements = await areaElements(bounds)
+  const { candidates } = classifyElements({ elements })
+  return { candidates, ways: elements.filter(el => el.geometry && el.geometry.length > 1) }
 }

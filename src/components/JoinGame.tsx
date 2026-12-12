@@ -22,42 +22,14 @@ export enum AuthTab {
 import { cn } from "@/lib/cn"
 import IconDetailToggle from "./IconDetailToggle"
 import AddStartingPointDialog from "./AddStartingPointDialog"
-import { asTitle, timeAgo } from "@/lib/utils"
+import { STARTING_BOARDS } from "@/lib/starting-boards"
+import { asTitle, timeAgo, log } from "@/lib/utils"
 import { type AreaSize, AREA_SIZES, AREA_SIZE_PRESETS, DEFAULT_AREA_SIZE } from "@/lib/area-size"
-import { POI_CATEGORIES, POI_CATEGORY_LABELS, MIN_POIS_PER_CATEGORY, type PoiValidationResult } from "@/lib/poi-categories"
+import { shuffleDeck } from "@/lib/card-decks"
+import { POI_CATEGORIES, POI_CATEGORY_LABELS, MIN_POIS_PER_CATEGORY } from "@/lib/poi-categories"
 import { useShallow } from "zustand/react/shallow"
 
 const STEP_LABELS = ["Player", "Location", "Settings", "Review"] as const
-
-const VALIDATION_CACHE_KEY = "oscillation-area-validation"
-const VALIDATION_CACHE_MAX_AGE = 24 * 60 * 60 * 1000
-
-function validationCacheKey(lat: number, lng: number, areaSize: string) {
-  return `${lat.toFixed(5)}_${lng.toFixed(5)}_${areaSize}`
-}
-
-function loadValidationCache(lat: number, lng: number, areaSize: string) {
-  try {
-    const raw = localStorage.getItem(VALIDATION_CACHE_KEY)
-    if (!raw) return undefined
-    const cache = JSON.parse(raw) as Record<string, { data: unknown; ts: number }>
-    const entry = cache[validationCacheKey(lat, lng, areaSize)]
-    if (entry && Date.now() - entry.ts < VALIDATION_CACHE_MAX_AGE) {
-      const data = entry.data as { valid?: boolean } | null
-      if (data?.valid) return entry.data
-    }
-  } catch { /* ignore */ }
-  return undefined
-}
-
-function saveValidationCache(lat: number, lng: number, areaSize: string, data: unknown) {
-  try {
-    const raw = localStorage.getItem(VALIDATION_CACHE_KEY)
-    const cache = raw ? JSON.parse(raw) as Record<string, { data: unknown; ts: number }> : {}
-    cache[validationCacheKey(lat, lng, areaSize)] = { data, ts: Date.now() }
-    localStorage.setItem(VALIDATION_CACHE_KEY, JSON.stringify(cache))
-  } catch { /* ignore */ }
-}
 
 interface JoinGameProps {
   startingPosition: [number, number] | null
@@ -113,7 +85,7 @@ function StepIndicator({ currentStep, onStepClick }: { currentStep: number; onSt
               disabled={!isClickable}
               onClick={() => onStepClick(index)}
               className={cn(
-                "flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap",
+                "flex items-center justify-center gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap",
                 isCompleted && "bg-primary/15 text-primary cursor-pointer hover:bg-primary/25",
                 isActive && "bg-primary text-primary-foreground",
                 !isCompleted && !isActive && "bg-muted text-muted-foreground cursor-default",
@@ -166,6 +138,9 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   const locationRef = useRef<HTMLDivElement>(null)
   const [areaSize, setAreaSize] = useState<AreaSize>(DEFAULT_AREA_SIZE)
   const [botCount, setBotCount] = useState(3)
+  const [leapfrog, setLeapfrog] = useState(false)
+  const [chance, setChance] = useState(false)
+  const [travel, setTravel] = useState(true)
   const [randomStagingPosts, setRandomStagingPosts] = useState(false)
   const [pickingRandom, setPickingRandom] = useState(false)
 
@@ -186,27 +161,12 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   const filteredLocations = sortedLocations.filter(l =>
     l.name.toLowerCase().includes(locationSearch.toLowerCase())
   )
-  const selectedLocation = locations?.find(l => l.id === selectedLocationId)
-
-  const cachedValidation = selectedLocation
-    ? (loadValidationCache(selectedLocation.lat, selectedLocation.lng, areaSize) as PoiValidationResult | undefined)
-    : undefined
+  const selectedLocation = STARTING_BOARDS.find(l => l.id === selectedLocationId) ?? locations?.find(l => l.id === selectedLocationId)
 
   const validation = trpc.game.validateArea.useQuery(
     { lat: selectedLocation?.lat ?? 0, lng: selectedLocation?.lng ?? 0, areaSize },
-    {
-      enabled: mode === "create" && !!selectedLocation,
-      staleTime: 0,
-      gcTime: 0,
-      initialData: cachedValidation?.valid ? cachedValidation : undefined,
-    },
+    { enabled: mode === "create" && createStep === 3 && !!selectedLocation, staleTime: 60000 },
   )
-
-  useEffect(() => {
-    if (validation.data?.valid && selectedLocation) {
-      saveValidationCache(selectedLocation.lat, selectedLocation.lng, areaSize, validation.data)
-    }
-  }, [validation.data, selectedLocation, areaSize])
 
   function setAuthTab(tab: AuthTab) {
     setAuthTabState(tab)
@@ -223,10 +183,6 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   useEffect(() => {
     queueMicrotask(restoreSavedNickname)
   }, [])
-
-  if (locations?.length && !selectedLocationId) {
-    setSelectedLocationId(locations[0].id)
-  }
 
   if (session?.user?.nickname && !playerName) {
     setPlayerName(session.user.nickname)
@@ -352,35 +308,38 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   }
 
   async function pickRandomLocation() {
-    if (sortedLocations.length === 0 || pickingRandom) return
+    if (pickingRandom) return
+    setError(null)
     setPickingRandom(true)
-    const shuffled = sortedLocations.slice().sort(() => Math.random() - 0.5)
-    for (const candidate of shuffled) {
+    const choices = shuffleDeck(STARTING_BOARDS.map(board => board.id))
+    while (choices.length) {
+      const id = choices.pop()
+      const choice = STARTING_BOARDS.find(board => board.id === id)!
       try {
-        const result = await utils.game.validateArea.fetch({
-          lat: candidate.lat,
-          lng: candidate.lng,
-          areaSize,
-        })
-        if (result.valid) {
-          setSelectedLocationId(candidate.id)
-          setLocationSearch(asTitle(candidate.name))
-          setLocationDropdownOpen(false)
+        const result = await utils.game.validateArea.fetch({ lat: choice.lat, lng: choice.lng, areaSize: choice.areaSize })
+        if (result.valid && result.hasRailway && result.hasMotorway) {
+          chooseBoard(choice)
           setPickingRandom(false)
           return
         }
-      } catch {
-        continue
+      } catch (error) {
+        log.warn("Could not check the starting board", error)
       }
     }
-    const fallback = shuffled[0]
-    setSelectedLocationId(fallback.id)
-    setLocationSearch(asTitle(fallback.name))
-    setLocationDropdownOpen(false)
     setPickingRandom(false)
+    setError("No suggested board is available right now. Try again or choose a location below.")
+  }
+
+  function chooseBoard(choice: typeof STARTING_BOARDS[number]) {
+    selectLocation(choice)
+    setAreaSize(choice.areaSize)
+    setRandomStagingPosts(true)
+    setBotCount(choice.areaSize === "tutorial" ? 0 : 2)
+    setCreateStep(2)
   }
 
   function selectLocation(location: { id: string; name: string }) {
+    setError(null)
     setSelectedLocationId(location.id)
     setLocationSearch(asTitle(location.name))
     setLocationDropdownOpen(false)
@@ -429,6 +388,9 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
       areaSize,
       botCount,
       randomStagingPosts,
+      leapfrog,
+      chance,
+      travel,
     })
   }
 
@@ -474,14 +436,14 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   if (mode === "create") {
     const preset = AREA_SIZE_PRESETS[areaSize]
     return (
-      <div className="w-full max-w-2xl lg:max-w-4xl mx-auto rounded-lg border bg-card">
+      <div className="w-full max-w-2xl shadow-xl mx-auto rounded-lg border bg-card">
         <div className="overflow-hidden rounded-t-lg">
-          <MapPreviewHeader height="h-80" />
+          <MapPreviewHeader />
         </div>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-semibold flex items-center gap-2">
+              <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
                 <Plus className="h-5 w-5" />
                 Create New Game
               </h2>
@@ -511,8 +473,23 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
           {createStep === 1 && (
             <div className="space-y-2">
-              <Label>Starting Point</Label>
-              <p className="text-xs text-muted-foreground">Must be on an A road (pink) or B road (brown/yellow)</p>
+              <Button className="w-full gap-2" disabled={pickingRandom} onClick={pickRandomLocation}>
+                {pickingRandom ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />}
+                {pickingRandom ? "Checking the course…" : "I’m feeling lucky"}
+              </Button>
+              <h3 className="pt-2 text-sm font-semibold">Tested starting boards</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {STARTING_BOARDS.map(board => (
+                  <button key={board.id} type="button" disabled={pickingRandom}
+                    onClick={() => chooseBoard(board)}
+                    className="rounded-xl border bg-muted/60 p-3 text-left text-sm transition-colors hover:border-primary hover:bg-primary/10">
+                    <strong>{board.name}</strong>
+                    <span className="mt-1 block text-xs text-muted-foreground">{AREA_SIZE_PRESETS[board.areaSize].label} · {board.areaSize === "tutorial" ? "Solo" : "2 bots"}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">These boards include a crossroads, five reachable posts and a finish. Adjust the players and rules on the next screen.</p>
+              <Label>Or choose your own area</Label>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1" ref={locationRef}>
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -522,9 +499,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                     onChange={(e) => {
                       setLocationSearch(e.target.value)
                       setLocationDropdownOpen(true)
-                      if (!e.target.value.trim()) {
-                        setSelectedLocationId("")
-                      }
+                      setSelectedLocationId("")
                     }}
                     onFocus={() => setLocationDropdownOpen(true)}
                     onBlur={() => setTimeout(() => setLocationDropdownOpen(false), 150)}
@@ -567,7 +542,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                   variant="outline"
                   size="icon"
                   onClick={pickRandomLocation}
-                  disabled={sortedLocations.length === 0 || pickingRandom}
+                  disabled={pickingRandom}
                   title="Random valid starting point"
                 >
                   {pickingRandom ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shuffle className="h-4 w-4" />}
@@ -580,7 +555,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
           {createStep === 2 && (
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>Game Area Size</Label>
+                <Label>{selectedLocation?.name} · Game area size</Label>
                 <div className="grid grid-cols-2 gap-2">
                   {AREA_SIZES.map((size) => {
                     const sizePreset = AREA_SIZE_PRESETS[size];
@@ -697,6 +672,12 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                 </p>
               </div>
 
+              <fieldset className="space-y-2 text-sm">
+                <legend className="font-semibold">Optional rules</legend>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={travel} onChange={event => setTravel(event.target.checked)} />Free rides by rail and motorway</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={leapfrog} onChange={event => setLeapfrog(event.target.checked)} />Leapfrog rivals to take tokens</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={chance} onChange={event => setChance(event.target.checked)} />Draw a chance card on collection</label>
+              </fieldset>
               <IconDetailToggle />
             </div>
           )}
@@ -709,13 +690,14 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                 <SummaryItem label="Location" value={selectedLocation ? asTitle(selectedLocation.name) : "—"} />
                 <SummaryItem label="Area Size" value={`${preset.label} (${preset.widthKm}x${preset.heightKm} km)`} />
                 <SummaryItem label="Bots" value={botCount === 0 ? "None" : String(botCount)} />
+                <SummaryItem label="Variations" value={[travel && "Free rides", leapfrog && "Leapfrog", chance && "Chance"].filter(Boolean).join(", ") || "None"} />
                 <SummaryItem label="Staging Posts" value={randomStagingPosts ? "Random" : "Players Place"} />
                 <SummaryItem label="Preview Paths" value={showPreviewPaths ? "On" : "Off"} />
               </div>
 
               {selectedLocation && (
                 <div className="space-y-2">
-                  <Label>POI Coverage</Label>
+                  <Label>Board check</Label>
                   {validation.isLoading ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -767,71 +749,20 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                             <X className="h-3.5 w-3.5 text-destructive shrink-0" />
                           )}
                           <span className={validation.data.onABRoad ? "text-foreground" : "text-destructive"}>
-                            On A/B road
+                            A/B crossroads
                           </span>
                         </div>
                       </div>
                       {!validation.data.valid && (
                         <div className="space-y-3 mt-2">
                           <p className="text-xs text-destructive">
-                            {validation.data.error ?? "Missing requirements — choose a different location or larger area"}
+                            {validation.data.error ?? "We couldn’t verify five different staging squares here. Try a larger area or a tested board."}
                           </p>
-                          {validation.data.errorDetails && (
-                            <details className="text-xs text-muted-foreground">
-                              <summary className="cursor-pointer hover:text-foreground">Technical details</summary>
-                              <pre className="mt-1 whitespace-pre-wrap wrap-break-word font-mono text-[10px] leading-tight bg-muted/50 p-2 rounded">{validation.data.errorDetails}</pre>
-                            </details>
-                          )}
-                          <div className="space-y-2">
-                            <Label className="text-xs">Change Location</Label>
-                            <div className="flex items-center gap-2">
-                              <div className="relative flex-1" ref={locationRef}>
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <Input
-                                  placeholder="Type to search locations..."
-                                  value={locationSearch}
-                                  onChange={(e) => {
-                                    setLocationSearch(e.target.value)
-                                    setLocationDropdownOpen(true)
-                                    if (!e.target.value.trim()) {
-                                      setSelectedLocationId("")
-                                    }
-                                  }}
-                                  onFocus={() => setLocationDropdownOpen(true)}
-                                  onBlur={() => setTimeout(() => setLocationDropdownOpen(false), 150)}
-                                  className="pl-9 h-8 text-sm"
-                                />
-                                {locationDropdownOpen && filteredLocations.length > 0 && (
-                                  <div className="absolute z-50 w-full mt-1 max-h-48 overflow-y-auto rounded-md border bg-popover shadow-md">
-                                    {filteredLocations.map((location) => (
-                                      <button
-                                        key={location.id}
-                                        type="button"
-                                        onMouseDown={(e) => e.preventDefault()}
-                                        onClick={() => selectLocation(location)}
-                                        className={cn(
-                                          "w-full px-3 py-1.5 text-xs text-left transition-colors",
-                                          "hover:bg-muted border-b last:border-b-0",
-                                          selectedLocationId === location.id && "bg-primary/10 text-primary font-medium"
-                                        )}
-                                      >
-                                        {asTitle(location.name)}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={pickRandomLocation}
-                                disabled={sortedLocations.length === 0 || pickingRandom}
-                                title="Random valid starting point"
-                              >
-                                {pickingRandom ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Shuffle className="h-3.5 w-3.5" />}
-                              </Button>
-                            </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Button size="sm" variant="outline" onClick={() => setCreateStep(1)}>Change location</Button>
+                            <Button size="sm" disabled={pickingRandom} onClick={pickRandomLocation}>
+                              {pickingRandom ? "Checking…" : "I’m feeling lucky"}
+                            </Button>
                           </div>
                           <div className="space-y-2">
                             <Label className="text-xs">Change Area Size</Label>
@@ -907,11 +838,11 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
   if (mode === "join") {
     return (
-      <div className="w-full max-w-2xl lg:max-w-4xl mx-auto overflow-hidden rounded-lg border bg-card">
-        <MapPreviewHeader height="h-80" />
-        <div className="p-6 space-y-4">
+      <div className="w-full max-w-2xl shadow-xl mx-auto overflow-hidden rounded-lg border bg-card">
+        <MapPreviewHeader />
+        <div className="p-4 sm:p-6 space-y-4">
           <div>
-            <h2 className="text-xl font-semibold flex items-center gap-2">
+            <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
               <LogIn className="h-5 w-5" />
               Join Game
             </h2>
@@ -1005,8 +936,8 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
   if (!session) {
     return (
-      <div className="w-full max-w-2xl lg:max-w-4xl mx-auto overflow-hidden rounded-lg border bg-card">
-        <MapPreviewHeader height="h-80" />
+      <div className="w-full max-w-2xl shadow-xl mx-auto overflow-hidden rounded-lg border bg-card">
+        <MapPreviewHeader />
         <div className="p-6">
           <Tabs value={authTab === AuthTab.PLAY ? AuthTab.SIGN_IN : authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
             <TabsList className="grid w-full grid-cols-2 mb-4">
@@ -1104,8 +1035,8 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   }
 
   return (
-    <div className="w-full max-w-2xl lg:max-w-4xl mx-auto overflow-hidden rounded-lg border bg-card">
-      <MapPreviewHeader height="h-80" />
+    <div className="w-full max-w-2xl shadow-xl mx-auto overflow-hidden rounded-lg border bg-card">
+      <MapPreviewHeader />
       <div className="p-6">
         <Tabs value={authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
           <TabsList className="grid w-full grid-cols-1 mb-4">

@@ -1,9 +1,13 @@
+import { log } from "../src/lib/utils";
 import { createPrismaClient } from "../src/server/db/client";
-import { areaSizeBounds } from "../src/lib/area-size";
-import { validatePoiCoverage } from "../src/server/overpass";
+import { raceBoard } from "../src/server/race-board";
 import { POI_CATEGORY_LABELS, type PoiCategory } from "../src/lib/poi-categories";
 
 const prisma = createPrismaClient();
+
+function printResult(value: string) {
+  process.stdout.write(value + "\n")
+}
 
 const AREA_SIZE = "standard" as const;
 const MAX_VALIDATION_ATTEMPTS = 4;
@@ -23,11 +27,10 @@ interface AuditResult {
 }
 
 async function validateWithRetries(name: string, lat: number, lng: number): Promise<AuditResult["valid"] extends boolean ? Omit<AuditResult, "id" | "name" | "lat" | "lng"> : never> {
-  const bounds = areaSizeBounds(lat, lng, AREA_SIZE);
   let lastErr: Error | null = null;
   for (let attempt = 1; attempt <= MAX_VALIDATION_ATTEMPTS; attempt++) {
     try {
-      const result = await validatePoiCoverage(bounds.south, bounds.west, bounds.north, bounds.east, lat, lng);
+      const { validation: result } = await raceBoard(lat, lng, AREA_SIZE);
       const missing = result.missing.map((c) => POI_CATEGORY_LABELS[c]);
       const insufficient = result.insufficient.map((c) => `${POI_CATEGORY_LABELS[c]}=${result.counts[c]}`);
       const reasons: string[] = [];
@@ -45,7 +48,7 @@ async function validateWithRetries(name: string, lat: number, lng: number): Prom
       };
     } catch (err) {
       lastErr = err instanceof Error ? err : new Error(String(err));
-      console.warn(`  [${name}] attempt ${attempt} failed: ${lastErr.message}`);
+      log.warn(`  [${name}] attempt ${attempt} failed: ${lastErr.message}`);
       if (attempt < MAX_VALIDATION_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * attempt));
       }
@@ -56,9 +59,9 @@ async function validateWithRetries(name: string, lat: number, lng: number): Prom
 
 async function main() {
   const locations = await prisma.namedLocation.findMany({ orderBy: { name: "asc" } });
-  console.log(`Auditing ${locations.length} locations against Standard (34x28 km) area size`);
-  console.log(`Mode: ${DELETE ? "DELETE invalid locations" : "DRY RUN (use --delete to remove)"}`);
-  console.log("");
+  printResult(`Auditing ${locations.length} locations against Standard (34x28 km) area size`);
+  printResult(`Mode: ${DELETE ? "DELETE invalid locations" : "DRY RUN (use --delete to remove)"}`);
+  printResult("");
 
   const results: AuditResult[] = [];
   let processed = 0;
@@ -68,46 +71,46 @@ async function main() {
     process.stdout.write(`${padded} ${loc.name.padEnd(30)} ... `);
     const r = await validateWithRetries(loc.name, loc.lat, loc.lng);
     results.push({ id: loc.id, name: loc.name, lat: loc.lat, lng: loc.lng, ...r });
-    console.log(r.valid ? "VALID" : `INVALID — ${r.reason}`);
+    printResult(r.valid ? "VALID" : `INVALID — ${r.reason}`);
   }
 
   const valid = results.filter((r) => r.valid);
   const invalid = results.filter((r) => !r.valid);
 
-  console.log("");
-  console.log(`========== SUMMARY ==========`);
-  console.log(`Valid:   ${valid.length}`);
-  console.log(`Invalid: ${invalid.length}`);
-  console.log("");
+  printResult("");
+  printResult(`========== SUMMARY ==========`);
+  printResult(`Valid:   ${valid.length}`);
+  printResult(`Invalid: ${invalid.length}`);
+  printResult("");
 
   if (invalid.length) {
-    console.log("Invalid locations:");
+    printResult("Invalid locations:");
     for (const r of invalid) {
-      console.log(`  - ${r.name} (${r.lat}, ${r.lng}) — ${r.reason}`);
+      printResult(`  - ${r.name} (${r.lat}, ${r.lng}) — ${r.reason}`);
     }
-    console.log("");
+    printResult("");
 
     if (DELETE) {
-      console.log("Deleting invalid locations from database...");
+      printResult("Deleting invalid locations from database...");
       let deleted = 0;
       for (const r of invalid) {
         try {
           await prisma.namedLocation.delete({ where: { id: r.id } });
           deleted++;
         } catch (err) {
-          console.warn(`  Failed to delete ${r.name}: ${err instanceof Error ? err.message : String(err)}`);
+          log.warn(`  Failed to delete ${r.name}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
-      console.log(`Deleted ${deleted}/${invalid.length} locations`);
+      printResult(`Deleted ${deleted}/${invalid.length} locations`);
     } else {
-      console.log("Re-run with --delete to remove these from the database.");
+      printResult("Re-run with --delete to remove these from the database.");
     }
   }
 }
 
 main()
   .catch((e) => {
-    console.error(e);
+    log.error(e);
     process.exit(1);
   })
   .finally(async () => {

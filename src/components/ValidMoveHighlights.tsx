@@ -1,66 +1,66 @@
-"use client";
+"use client"
 
-import { useEffect, useRef } from "react";
-import { useMap } from "react-leaflet";
-import L from "leaflet";
-import {
-  useGameStore,
-  useCurrentPlayer,
-  GameTurnState,
-} from "@/stores/game-store";
-import { latLngToGridKey } from "@/lib/road-data";
-import { createGridPolygon } from "@/lib/grid-polygon";
-import { colours } from "@/lib/utils";
-import { useShallow } from "zustand/react/shallow";
+import { useEffect } from "react"
+import { useMap } from "react-leaflet"
+import L from "leaflet"
+import { useGameStore } from "@/stores/game-store"
+import { createGridPolygon, gridKeyToCenter, gridKeyToLatLngs } from "@/lib/grid-polygon"
+import { obstructionType } from "@/lib/card-decks"
+import { landingOptions } from "@/lib/turn-panel"
+import { colours } from "@/lib/utils"
 
-export default function ValidMoveHighlights() {
-  const map = useMap();
-  const currentPlayer = useCurrentPlayer();
-  const layerGroupRef = useRef<L.LayerGroup | null>(null);
-
-  const {
-    gameTurnState,
-    playerStartGridKey,
-    setPlayerStartGridKey,
-    currentPlayerName,
-  } = useGameStore(useShallow((s) => ({ gameTurnState: s.gameTurnState, playerStartGridKey: s.playerStartGridKey, setPlayerStartGridKey: s.setPlayerStartGridKey, currentPlayerName: s.currentPlayerName })));
+export default function ValidMoveHighlights({ targets }: { targets: string[] }) {
+  const map = useMap()
+  const race = useGameStore(s => s.race)
+  const index = useGameStore(s => s.previewPathIndex)
 
   useEffect(() => {
-    if (!map || !currentPlayer || !currentPlayerName) return;
-    if (gameTurnState !== GameTurnState.DICE_ROLLED) return;
-
-    if (!playerStartGridKey) {
-      const gridKey = latLngToGridKey(currentPlayer.position[0], currentPlayer.position[1]);
-      setPlayerStartGridKey(gridKey);
-    }
-  }, [map, currentPlayer, currentPlayerName, gameTurnState, playerStartGridKey, setPlayerStartGridKey]);
-
-  useEffect(() => {
-    if (!map) return;
-
-    if (layerGroupRef.current) {
-      layerGroupRef.current.clearLayers();
-    } else {
-      layerGroupRef.current = L.layerGroup().addTo(map);
-    }
-
-    if (gameTurnState !== GameTurnState.DICE_ROLLED) return;
-
-    if (playerStartGridKey) {
-      const startPolygon = createGridPolygon(map, playerStartGridKey, colours.playerStart, 0.1);
-      if (startPolygon) {
-        layerGroupRef.current.addLayer(startPolygon);
+    if (!race || !targets.length || !map.getPane("mapPane")) return
+    const group = L.layerGroup().addTo(map)
+    const options = landingOptions(targets, index)
+    const [a, b] = gridKeyToLatLngs(map, targets[0])
+    const draw = () => {
+      if (!map.getPane("mapPane")) return
+      group.clearLayers()
+      const side = map.latLngToLayerPoint(a).distanceTo(map.latLngToLayerPoint(b))
+      const weight = side < 36 ? 2 : 4
+      for (const [key, option] of options) {
+        const selected = index === option
+        const block = race.blocks[option]
+        const color = block ? obstructionType(block.color).hex : selected ? colours.osMapsPink : colours.osMapsPurple
+        const line = weight + (selected ? 2 : 0)
+        const square = createGridPolygon(map, key, color, selected ? 0.4 : 0.23, line, "landing-square")
+        if (!square) continue
+        L.polygon(square.getLatLngs(), { color: "white", weight: line + weight, fill: false, interactive: false }).addTo(group)
+        square.addTo(group)
+        if (side < 21 && !selected) continue
+        const size = Math.round(Math.min(selected ? 40 : 32, Math.max(18, side * 0.7)))
+        const label = block ? "Block" : race.rides.length ? "Free ride" : "Route"
+        const title = label + " " + (option + 1) + (selected ? " selected" : "")
+        const icon = L.divIcon({
+          iconSize: [size, size],
+          className: selected ? "landing-badge landing-selected" : "landing-badge",
+          html: "<span>" + (option + 1) + "</span>",
+        })
+        const marker = L.marker(gridKeyToCenter(key), { icon, title, autoPanOnFocus: false, zIndexOffset: selected ? 900 : 450 })
+        const select = () => useGameStore.getState().setPreviewPathIndex(option)
+        marker.on("click", select)
+        marker.on("keydown", event => {
+          if (event.originalEvent.key === "Enter" || event.originalEvent.key === " ") {
+            event.originalEvent.preventDefault()
+            select()
+          }
+        })
+        marker.addTo(group)
       }
     }
-  }, [map, gameTurnState, playerStartGridKey]);
-
-  useEffect(() => {
+    draw()
+    map.on("zoomend", draw)
     return () => {
-      if (layerGroupRef.current) {
-        layerGroupRef.current.remove();
-      }
-    };
-  }, []);
+      map.off("zoomend", draw)
+      group.remove()
+    }
+  }, [map, race, index, targets])
 
-  return null;
+  return null
 }

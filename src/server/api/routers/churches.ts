@@ -59,7 +59,7 @@ function parseChurches(data: OverpassResponse, motorways: OverpassElement[]) {
       churchType: classifyChurch(el.tags ?? {}, el.id),
     }))
     .filter((el): el is { id: number; lat: number; lng: number; name: string | null; churchType: "spire" | "tower" } =>
-      el.lat != null && el.lng != null && !isNearMotorway(el.lat!, el.lng!, motorways)
+      el.churchType != null && el.lat != null && el.lng != null && !isNearMotorway(el.lat!, el.lng!, motorways)
     );
 }
 

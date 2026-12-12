@@ -10,7 +10,7 @@
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
 
-  --color-primary: hsl(var(--primary));
+  --color-primary: var(--color-os-purple);
   --color-primary-foreground: hsl(var(--primary-foreground));
 
   --color-secondary: hsl(var(--secondary));
@@ -31,8 +31,10 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
-  --color-os-purple: #8246af;
-  --color-os-pink: #f9b9c3;
+  --color-os-purple: #443d8d;
+  --color-os-blue: #353598;
+  --color-os-orange: #ff5f00;
+  --color-os-pink: #c40751;
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
@@ -51,36 +53,37 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 210 38% 96%;
+    --foreground: 214 72% 14%;
     --card: 0 0% 100%;
     --card-foreground: 222.2 84% 4.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
-    --primary: 246 41% 40%;
+    --primary: 245.25 39.604% 39.608%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 0 0% 96%;
+    --secondary: 208 42% 94%;
     --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 45%;
-    --accent: 0 0% 96%;
+    --muted: 208 42% 94%;
+    --muted-foreground: 214 20% 39%;
+    --accent: 208 42% 94%;
     --accent-foreground: 0 0% 9%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
-    --border: 0 0% 90%;
-    --input: 0 0% 90%;
-    --ring: 246 41% 40%;
-    --radius: 0.5rem;
+    --border: 210 25% 86%;
+    --input: 210 25% 86%;
+    --ring: 245.25 39.604% 39.608%;
+    --radius: 0.9rem;
   }
 
   .dark {
+    --color-primary: #c7bfff;
     --background: 217 32% 15%;
     --foreground: 210 21% 93%;
     --card: 215 33% 20%;
     --card-foreground: 210 21% 93%;
     --popover: 215 33% 20%;
     --popover-foreground: 210 21% 93%;
-    --primary: 246 41% 50%;
+    --primary: 249 100% 86%;
     --primary-foreground: 217 32% 15%;
     --secondary: 215 33% 20%;
     --secondary-foreground: 210 21% 93%;
@@ -92,7 +95,7 @@
     --destructive-foreground: 210 21% 93%;
     --border: 214 31% 26%;
     --input: 214 31% 26%;
-    --ring: 246 41% 50%;
+    --ring: 249 100% 86%;
   }
 }
 
@@ -170,8 +173,9 @@
   position: absolute;
   width: 50px;
   height: 50px;
-  background: #f0f0f0;
-  border: 1px solid #ccc;
+  background: linear-gradient(135deg, white 32%, #e4ebf6);
+  box-shadow: inset 0 -3px 4px #061d4628, inset 0 1px 2px white;
+  border: 1px solid #afbed3;
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -239,7 +243,7 @@
   @apply transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5;
 }
 
-/* 3D Car Icons */
+
 .car-3d-icon {
   background: transparent !important;
   border: none !important;
@@ -305,4 +309,197 @@
 .collected-poi-marker {
   background: none !important;
   border: none !important;
+}
+
+.game-setup {
+  background-image: radial-gradient(ellipse at top, hsl(var(--primary) / 0.14), transparent 65%), repeating-radial-gradient(ellipse at 110% 120%, transparent 0 26px, hsl(var(--primary) / 0.05) 27px 28px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.game-bar, .turn-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+}
+
+.game-bar {
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  background: var(--color-os-purple);
+  color: white;
+}
+
+.game-bar button {
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 40px;
+  padding-inline: 9px;
+  border-radius: 12px;
+}
+
+.game-bar button:hover {
+  background: #ffffff15;
+  color: white;
+}
+
+.game-bar .text-muted-foreground { color: #b5cde6; }
+.game-bar .bg-card { color: hsl(var(--foreground)); }
+.game-map .leaflet-container { border-radius: 0; }
+.game-map .leaflet-control-zoom { border: 0; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 9px #06234240; }
+.game-map .leaflet-control-attribution { font-size: 9px; }
+.game-map .leaflet-control-scale { margin-bottom: 20px; }
+.game-map .leaflet-marker-icon.selected-poi-icon > div {
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 3px 0 #11315255, 0 5px 12px #11315240;
+  padding: 5px;
+  scale: 0.8;
+}
+.game-map .selected-poi-icon svg { width: 100%; height: 100%; }
+
+.race-flag {
+  border-left: 3px solid #08243f;
+  pointer-events: none;
+}
+
+.race-flag span {
+  display: block;
+  color: white;
+  padding: 4px 6px;
+  border-radius: 0 6px 6px 0;
+  box-shadow: 0 2px 4px #00193440;
+  font: 800 12px/1.3 system-ui;
+}
+
+.game-tray {
+  position: relative;
+  flex: none;
+  padding: 6px max(5px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
+  background: hsl(var(--card));
+  box-shadow: 0 -3px 18px #03234522;
+  z-index: 1100;
+}
+
+.turn-panel {
+  position: absolute;
+  z-index: 1050;
+  width: 250px;
+  max-width: calc(100% - 16px);
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-foreground);
+  box-shadow: 0 7px 26px #17134b38, 0 2px 5px #15134330, 0 0 0 1px #221e5421;
+  user-select: none;
+}
+
+.turn-panel:has(.turn-dice) { width: 364px; }
+.turn-panel:has(> [hidden]) { width: 205px; }
+.turn-heading, .turn-grip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+
+.turn-heading { padding: 9px 12px 8px 10px; color: var(--color-primary); }
+.turn-heading > button:not(.turn-grip) { width: 40px; height: 40px; border-radius: 50%; }
+.turn-grip {
+  flex: 1;
+  gap: 8px;
+  font-size: 15px;
+  cursor: grab;
+  touch-action: none;
+  min-height: 36px;
+  border-radius: 12px;
+  padding-left: 3px;
+}
+.turn-grip:active { cursor: grabbing; }
+.turn-controls { justify-content: center; padding: 3px 17px 17px; gap: 16px; }
+.turn-controls button { flex-shrink: 0; }
+.turn-controls button[aria-label] { width: 44px; height: 44px; }
+.turn-controls > button { height: 46px; font-size: 15px; }
+.turn-dice { zoom: .8; }
+.turn-grip span span { font-size: 13px; margin-left: 12px; }
+.turn-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--color-muted-foreground);
+  padding: 0 17px 15px;
+}
+
+@media (max-width: 390px) {
+  .turn-heading { padding: 6px 9px; }
+  .turn-grip { gap: 5px; font-size: 14px; }
+  .turn-grip span span { margin-left: 8px; font-size: 12px; }
+  .turn-controls { padding: 2px 12px 14px; gap: 11px; }
+  .turn-dice { zoom: .64; }
+}
+
+@media (max-width: 560px) {
+  .game-bar { padding-inline: 6px; gap: 3px; }
+  .game-map .leaflet-marker-icon.selected-poi-icon > div { scale: 0.65; }
+  .game-map .car-3d-container { scale: 0.78; }
+  .game-map .leaflet-control-zoom { display: none; }
+  .game-map .leaflet-control-scale { margin-bottom: 28px; }
+  .game-map .leaflet-control-zoom + * { margin-left: 0; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-bar { position: absolute; padding-block: 3px; top: 6px; right: 8px; z-index: 1100; border-radius: 16px; }
+  .turn-controls { padding: 0 14px 12px; gap: 14px; }
+  .turn-heading { padding-block: 4px; }
+  .game-tray { padding-block: 3px; }
+}
+
+.game-map .landing-square {
+  stroke-linejoin: round;
+}
+
+.game-map .landing-badge {
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  border-radius: 50%;
+  color: white;
+  background: var(--color-os-purple);
+  box-shadow: 0 0 0 3px white, 0 2px 7px 3px #16134766;
+  font-weight: 850;
+  font-family: inherit;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-map .landing-badge > span {
+  font-size: clamp(10px, 46cqw, 18px);
+  text-shadow: 0 1px 1px #21165333;
+}
+
+.game-map .landing-selected {
+  background: var(--color-os-pink);
+  box-shadow: 0 0 0 3px white, 0 0 0 5px var(--color-os-pink), 0 3px 10px 5px #340a3155;
+}
+
+.game-map .landing-selected::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 3px);
+  width: 50%;
+  height: 30%;
+  background: var(--color-os-pink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.game-map .landing-badge:hover, .game-map .landing-badge:focus-visible {
+  outline: 4px solid var(--color-os-orange);
+  outline-offset: 3px;
 }

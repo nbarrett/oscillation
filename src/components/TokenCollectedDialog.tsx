@@ -3,7 +3,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { type PoiCategory } from "@/lib/poi-categories"
-import { POI_COLOURS, colouredSvg } from "@/stores/poi-icons"
+import { TOKEN_HEX, POI_COLOURS, colouredSvg } from "@/stores/poi-icons"
 import { useCategoryIconSvgs } from "@/hooks/use-category-icon-svgs"
 
 export interface TokenCollection {
@@ -13,13 +13,7 @@ export interface TokenCollection {
   colour: string
 }
 
-const TOKEN_HEX: Record<string, string> = {
-  blue: "#2563eb",
-  black: "#374151",
-  pink: "#ec4899",
-  yellow: "#ca8a04",
-  green: "#16a34a",
-}
+
 
 const TOKEN_LABEL: Record<string, string> = {
   blue: "Blue",
@@ -58,7 +52,7 @@ export default function TokenCollectedDialog({ collection, onClose }: TokenColle
 
   return (
     <Dialog open={true} onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="sm:max-w-xs text-center">
+      <DialogContent className="w-[92vw] max-w-sm rounded-2xl bg-card text-center">
         <DialogHeader>
           <DialogTitle className="text-xl">You collected a {colourLabel.toLowerCase()} token</DialogTitle>
           <DialogDescription>
@@ -91,7 +85,7 @@ export default function TokenCollectedDialog({ collection, onClose }: TokenColle
           </div>
 
           <div>
-            <p className="text-sm font-semibold" style={{ color: hex }}>
+            <p className="text-sm font-semibold">
               {colourLabel} token
             </p>
             {collection.poiName && (

@@ -3,28 +3,14 @@ import { Prisma } from "@prisma/client"
 import { TRPCError } from "@trpc/server"
 import { createTRPCRouter, publicProcedure } from "../trpc"
 import { CAR_STYLES } from "@/stores/car-store"
-import { AREA_SIZES, DEFAULT_AREA_SIZE, areaSizeBounds, isWithinBounds, type AreaSize, type GameBounds } from "@/lib/area-size"
-import { snapToGridCenter } from "@/lib/road-data"
-import { validatePoiCoverage, fetchPoiCandidates, prewarmPoiCandidates } from "@/server/overpass"
+import { AREA_SIZES, DEFAULT_AREA_SIZE, type AreaSize } from "@/lib/area-size"
+import { gridKeyToLatLng, snapToGridCenter } from "@/lib/road-data"
+import { raceBoard, choosePosts } from "@/server/race-board"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
-import { EDGE_DECK, MOTORWAY_DECK, CHANCE_DECK, shuffleDeck, cardById, shortcutTokenKey, OBSTRUCTIONS_PER_COLOUR, type ObstructionToken } from "@/lib/card-decks"
+import { type ObstructionToken } from "@/lib/card-decks"
+import { playTurn, setupRace, turnAction, type Race } from "@/server/race-turn"
+import { type Post, type RuleOptions, postKey, postId } from "@/lib/race"
 import { log } from "@/lib/utils"
-
-const UNNAMED_POI_LABELS: Record<string, string> = {
-  pub: "a pub",
-  spire: "a church with a spire",
-  tower: "a church with a tower",
-  phone: "a phone box",
-  school: "a school",
-}
-
-const CATEGORY_TO_COLOUR: Record<string, string> = {
-  pub: "blue",
-  spire: "black",
-  tower: "pink",
-  phone: "yellow",
-  school: "green",
-}
 
 interface ActivityEntry {
   type: "token_collected" | "player_joined"
@@ -58,6 +44,8 @@ function assertActingTurn<P extends { id: string; name: string }>(
   }
   return currentPlayer
 }
+
+const playerNameInput = z.string().trim().min(1).max(40).refine(name => !/^bot\s/i.test(name), "Choose a player name without the Bot prefix.")
 
 function capitalizeName(name: string): string {
   return name.trim().replace(/\b\w/g, (c) => c.toUpperCase())
@@ -109,16 +97,11 @@ export const gameRouter = createTRPCRouter({
       areaSize: z.enum(AREA_SIZES as [string, ...string[]]).default(DEFAULT_AREA_SIZE),
     }))
     .query(async ({ input }) => {
-      const bounds = areaSizeBounds(input.lat, input.lng, input.areaSize as AreaSize)
       try {
-        const result = await validatePoiCoverage(bounds.south, bounds.west, bounds.north, bounds.east, input.lat, input.lng)
-        if (result.valid) {
-          prewarmPoiCandidates(bounds.south, bounds.west, bounds.north, bounds.east)
-        }
-        return result
+        return (await raceBoard(input.lat, input.lng, input.areaSize as AreaSize)).validation
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err)
-        log.warn("validateArea: Overpass query failed —", errMsg)
+        log.warn("Board validation failed", errMsg)
         return {
           valid: false,
           counts: { pub: 0, spire: 0, tower: 0, phone: 0, school: 0 },
@@ -127,30 +110,23 @@ export const gameRouter = createTRPCRouter({
           hasMotorway: false,
           hasRailway: false,
           onABRoad: false,
-          error: "Map data service temporarily unavailable — please try again",
-          errorDetails: errMsg,
+          error: errMsg.startsWith("No ") ? errMsg : "Map data is temporarily unavailable. Try again or choose a suggested board.",
         }
       }
     }),
 
-  validLocationIds: publicProcedure
-    .input(z.object({
-      areaSize: z.enum(AREA_SIZES as [string, ...string[]]).default(DEFAULT_AREA_SIZE),
-    }))
-    .query(async ({ ctx }) => {
-      const locations = await ctx.db.namedLocation.findMany()
-      return locations.map((loc) => loc.id)
-    }),
-
   create: publicProcedure
     .input(z.object({
-      playerName: z.string().min(1),
+      playerName: playerNameInput,
       startLat: z.number(),
       startLng: z.number(),
       iconType: z.string().optional(),
       areaSize: z.enum(AREA_SIZES as [string, ...string[]]).default(DEFAULT_AREA_SIZE),
       botCount: z.number().int().min(0).max(4).default(3),
       randomStagingPosts: z.boolean().default(false),
+      leapfrog: z.boolean().default(false),
+      chance: z.boolean().default(false),
+      travel: z.boolean().default(true),
     }))
     .mutation(async ({ ctx, input }) => {
       let code = generateSessionCode()
@@ -172,6 +148,7 @@ export const gameRouter = createTRPCRouter({
           areaSize: input.areaSize,
           botCount: input.botCount,
           randomStagingPosts: input.randomStagingPosts,
+          deckState: { options: { leapfrog: input.leapfrog, chance: input.chance, travel: input.travel } },
           players: {
             create: {
               name: capitalizeName(input.playerName),
@@ -202,11 +179,12 @@ export const gameRouter = createTRPCRouter({
   join: publicProcedure
     .input(z.object({
       code: z.string().length(6),
-      playerName: z.string().min(1),
+      playerName: playerNameInput,
       iconType: z.string().optional(),
     }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
+    .mutation(async ({ ctx, input }) => ctx.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM game_sessions WHERE code = ${input.code.toUpperCase()} FOR UPDATE`
+      const session = await tx.gameSession.findUnique({
         where: { code: input.code.toUpperCase() },
         include: { players: true },
       })
@@ -248,10 +226,9 @@ export const gameRouter = createTRPCRouter({
       const playerName = capitalizeName(input.playerName)
 
       const isInProgress = session.phase === "playing"
-      const posLat = isInProgress ? (session.startLat ?? 0) : ((session.startLat || 0) + 0.00014 * turnOrder)
-      const posLng = isInProgress ? (session.startLng ?? 0) : ((session.startLng || 0) - 0.00025 * turnOrder)
-
-      const player = await ctx.db.gamePlayer.create({
+      const race = session.deckState as unknown as Race | null
+      const [posLat, posLng] = race?.view ? gridKeyToLatLng(race.view.start) : [session.startLat ?? 0, session.startLng ?? 0]
+      const player = await tx.gamePlayer.create({
         data: {
           name: playerName,
           iconType,
@@ -268,7 +245,7 @@ export const gameRouter = createTRPCRouter({
 
         const rebalanced: Record<string, number> = {}
         for (const [poiId, count] of Object.entries(tokenInventory)) {
-          rebalanced[poiId] = count > 0 ? count + 1 : 0
+          rebalanced[poiId] = count + 1
         }
 
         const remainingThisRound = session.players.length - 1 - session.currentTurn
@@ -287,7 +264,7 @@ export const gameRouter = createTRPCRouter({
           message: `${playerName} joined the game — ${roundNote}. Token counts updated`,
         }
         const updatedLog = [...activityLog, joinEntry].slice(-50)
-        await ctx.db.gameSession.update({
+        await tx.gameSession.update({
           where: { id: session.id },
           data: {
             tokenInventory: JSON.parse(JSON.stringify(rebalanced)),
@@ -301,7 +278,7 @@ export const gameRouter = createTRPCRouter({
         code: session.code,
         playerId: player.id,
       }
-    }),
+    })),
 
   startGame: publicProcedure
     .input(z.object({
@@ -330,123 +307,38 @@ export const gameRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Need at least 1 player to start." })
       }
 
-      if (session.botCount > 0) {
-        const botNames = ["Bot Alice", "Bot Bob", "Bot Charlie", "Bot Dave"]
-        const takenStyles = new Set(session.players.map(p => p.iconType))
-        const availableStyles = CAR_STYLES.filter(s => !takenStyles.has(s))
-        for (let i = 0; i < session.botCount; i++) {
-          const turnOrder = session.players.length + i
-          const iconType = availableStyles[i] ?? CAR_STYLES[(turnOrder + 1) % CAR_STYLES.length]
-          const offsetLat = (session.startLat || 0) + 0.00014 * turnOrder
-          const offsetLng = (session.startLng || 0) - 0.00025 * turnOrder
-          await ctx.db.gamePlayer.create({
-            data: {
-              name: botNames[i]!,
-              iconType,
-              positionLat: offsetLat,
-              positionLng: offsetLng,
-              turnOrder,
-              sessionId: session.id,
-            },
-          })
-        }
-      }
-
-      const bounds = areaSizeBounds(session.startLat!, session.startLng!, session.areaSize as AreaSize)
-      let allCandidates: Awaited<ReturnType<typeof fetchPoiCandidates>>
-      try {
-        allCandidates = await fetchPoiCandidates(bounds.south, bounds.west, bounds.north, bounds.east)
-      } catch (err) {
-        log.error("Failed to fetch POI candidates from Overpass API", err)
-        throw new TRPCError({
-          code: "TIMEOUT",
-          message: "Could not fetch points of interest — the map data service is slow or unavailable. Please try again.",
-        })
-      }
-
-      const startLat = session.startLat!
-      const startLng = session.startLng!
-      const inBoundsCandidates = allCandidates.filter((poi) => isWithinBounds(poi.lat, poi.lng, bounds))
-      const filteredCandidates: typeof allCandidates = []
-      for (const cat of POI_CATEGORIES) {
-        const catCandidates = inBoundsCandidates.filter((c) => c.category === cat)
-        const farEnough = catCandidates.filter((c) => haversineKm(c.lat, c.lng, startLat, startLng) >= 10)
-        const chosen = farEnough.length > 0 ? farEnough : catCandidates
-        if (chosen.length === 0) {
-          log.warn(`startGame: no candidates for category ${cat} in bounds — staging post placement may fail`)
-        }
-        filteredCandidates.push(...chosen)
-      }
-
-      const deckState = {
-        edgeDeck: shuffleDeck(EDGE_DECK.map((c) => c.id)),
-        motorwayDeck: shuffleDeck(MOTORWAY_DECK.map((c) => c.id)),
-        chanceDeck: shuffleDeck(CHANCE_DECK.map((c) => c.id)),
-        edgeDrawIndex: 0,
-        motorwayDrawIndex: 0,
-        chanceDrawIndex: 0,
-      }
-
-      const MIN_POI_SPACING_KM = 5
-      const autoPicked: typeof filteredCandidates = []
-      if (session.randomStagingPosts) {
-        for (const cat of POI_CATEGORIES) {
-          const pool = filteredCandidates.filter((c) => c.category === cat)
-          if (pool.length === 0) {
-            autoPicked.length = 0
-            break
-          }
-          const farEnough = pool.filter((c) =>
-            autoPicked.every((prev) => haversineKm(c.lat, c.lng, prev.lat, prev.lng) >= MIN_POI_SPACING_KM)
-          )
-          if (farEnough.length > 0) {
-            autoPicked.push(farEnough[Math.floor(Math.random() * farEnough.length)])
-          } else {
-            let best = pool[0]
-            let bestMinDist = -1
-            for (const c of pool) {
-              const minDist = Math.min(...autoPicked.map((prev) => haversineKm(c.lat, c.lng, prev.lat, prev.lng)))
-              if (minDist > bestMinDist) {
-                bestMinDist = minDist
-                best = c
-              }
-            }
-            autoPicked.push(best)
-          }
-        }
-      }
-
-      if (autoPicked.length === POI_CATEGORIES.length) {
-        const totalPlayers = await ctx.db.gamePlayer.count({ where: { sessionId: session.id } })
-        const tokenInventoryInit: Record<string, number> = {}
-        for (const poi of autoPicked) {
-          tokenInventoryInit[`${poi.category}:${poi.osmId}`] = totalPlayers
-        }
-        await ctx.db.gameSession.update({
-          where: { id: input.sessionId },
+      const { board, candidates, validation } = await raceBoard(session.startLat!, session.startLng!, session.areaSize as AreaSize)
+      const selected = session.randomStagingPosts ? choosePosts(candidates) : []
+      if (!validation.valid || !selected) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an area with five connected staging posts." })
+      const [positionLat, positionLng] = gridKeyToLatLng(board.nodes[board.start].key)
+      const names = session.players.sort((a, b) => a.turnOrder - b.turnOrder).map(p => p.name)
+      const styles = CAR_STYLES.filter(s => !session.players.some(p => p.iconType === s))
+      const bots = ["Bot Alice", "Bot Bob", "Bot Charlie", "Bot Dave"].slice(0, Math.min(session.botCount, 8 - names.length))
+      const options = (session.deckState as unknown as { options: RuleOptions } | null)?.options ?? { travel: true, chance: false, leapfrog: false }
+      const { first, race } = setupRace(board, options, [...names, ...bots])
+      const count = names.length + bots.length
+      const playing = selected.length === POI_CATEGORIES.length
+      const tokenInventory = Object.fromEntries(selected.map(p => [postId(p), count]))
+      await ctx.db.$transaction(async tx => {
+        const changed = await tx.gameSession.updateMany({
+          where: { id: session.id, phase: "lobby", updatedAt: session.updatedAt },
           data: {
-            phase: "playing",
-            selectedPois: JSON.parse(JSON.stringify(autoPicked)),
-            poiCandidates: Prisma.DbNull,
-            deckState: JSON.parse(JSON.stringify(deckState)),
-            obstructions: JSON.parse(JSON.stringify([])),
-            tokenInventory: JSON.parse(JSON.stringify(tokenInventoryInit)),
+            phase: playing ? "playing" : "picking",
+            selectedPois: JSON.parse(JSON.stringify(selected)),
+            poiCandidates: playing ? Prisma.DbNull : JSON.parse(JSON.stringify(candidates)),
+            deckState: JSON.parse(JSON.stringify(race)),
+            pickingPlayerIndex: first,
+            currentTurn: (first + POI_CATEGORIES.length) % count,
+            tokenInventory,
           },
         })
-        return { success: true }
-      }
-
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
-        data: {
-          phase: "picking",
-          selectedPois: JSON.parse(JSON.stringify([])),
-          poiCandidates: JSON.parse(JSON.stringify(filteredCandidates)),
-          deckState: JSON.parse(JSON.stringify(deckState)),
-          obstructions: JSON.parse(JSON.stringify([])),
-        },
+        const present = await tx.gamePlayer.count({ where: { sessionId: session.id } })
+        if (!changed.count || present !== names.length) throw new TRPCError({ code: "CONFLICT", message: "The lobby changed. Please try again." })
+        await tx.gamePlayer.updateMany({ where: { sessionId: session.id }, data: { positionLat, positionLng } })
+        if (bots.length) await tx.gamePlayer.createMany({
+          data: bots.map((name, i) => ({ sessionId: session.id, name, iconType: styles[i], turnOrder: names.length + i, positionLat, positionLng })),
+        })
       })
-
       return { success: true }
     }),
 
@@ -473,23 +365,29 @@ export const gameRouter = createTRPCRouter({
 
       const currentPicker = session.players[session.pickingPlayerIndex % session.players.length]
       const isBotPicker = currentPicker?.name.startsWith("Bot ")
-      if (!currentPicker || (!isBotPicker && currentPicker.id !== input.playerId)) {
+      if (!currentPicker || (isBotPicker ? session.creatorPlayerId !== input.playerId : currentPicker.id !== input.playerId)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "It's not your turn to pick." })
       }
 
-      const candidates = (session.poiCandidates as Array<{ category: string; osmId: number; name: string | null; lat: number; lng: number }>) ?? []
+      const candidates = (session.poiCandidates as unknown as Post[]) ?? []
       const candidate = candidates.find(c => c.osmId === input.osmId && c.category === input.category)
       if (!candidate) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "POI not found in candidates." })
       }
 
-      const selectedPois = (session.selectedPois as Array<{ category: string; osmId: number; name: string | null; lat: number; lng: number }>) ?? []
+      const selectedPois = (session.selectedPois as unknown as Post[]) ?? []
       const alreadyPicked = selectedPois.some(p => p.category === input.category)
       if (alreadyPicked) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Category already picked." })
       }
 
+      if (POI_CATEGORIES[selectedPois.length] !== candidate.category || selectedPois.some(p => postKey(p) === postKey(candidate))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Pick a free square for the next colour." })
+      }
       const updatedPois = [...selectedPois, candidate]
+      if (!choosePosts(candidates, updatedPois)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That square is needed for another staging post. Choose a different location." })
+      }
       const allPicked = POI_CATEGORIES.every(cat => updatedPois.some(p => p.category === cat))
       const nextPickerIndex = (session.pickingPlayerIndex + 1) % session.players.length
 
@@ -500,19 +398,21 @@ export const gameRouter = createTRPCRouter({
         }
       }
 
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
+      const picked = await ctx.db.gameSession.updateMany({
+        where: { id: input.sessionId, updatedAt: session.updatedAt, phase: "picking" },
         data: {
           selectedPois: JSON.parse(JSON.stringify(updatedPois)),
           pickingPlayerIndex: nextPickerIndex,
           ...(allPicked ? {
             phase: "playing",
+            currentTurn: nextPickerIndex,
             poiCandidates: Prisma.DbNull,
             tokenInventory: JSON.parse(JSON.stringify(tokenInventoryInit)),
           } : {}),
         },
       })
 
+      if (!picked.count) throw new TRPCError({ code: "CONFLICT", message: "The next post has already been chosen." })
       return { success: true, allPicked }
     }),
 
@@ -543,9 +443,9 @@ export const gameRouter = createTRPCRouter({
         areaSize: ((session as Record<string, unknown>).areaSize as AreaSize) ?? DEFAULT_AREA_SIZE,
         phase: session.phase,
         creatorPlayerId: session.creatorPlayerId,
-        selectedPois: session.selectedPois as Array<{ category: string; osmId: number; name: string | null; lat: number; lng: number }> | null,
-        poiCandidates: session.poiCandidates as Array<{ category: string; osmId: number; name: string | null; lat: number; lng: number }> | null,
-        deckState: session.deckState as { edgeDeck: string[]; motorwayDeck: string[]; chanceDeck: string[]; edgeDrawIndex: number; motorwayDrawIndex: number; chanceDrawIndex: number } | null,
+        selectedPois: session.selectedPois as unknown as Post[] | null,
+        poiCandidates: session.poiCandidates as unknown as Post[] | null,
+        race: (session.deckState as unknown as Race | null)?.view ?? null,
         pickingPlayerIndex: session.pickingPlayerIndex,
         obstructions: (session.obstructions as unknown as ObstructionToken[]) ?? [],
         lastMovePath: (session.lastMovePath as string[] | null) ?? null,
@@ -568,219 +468,29 @@ export const gameRouter = createTRPCRouter({
       }
     }),
 
-  rollDice: publicProcedure
+  play: publicProcedure
     .input(z.object({
       sessionId: z.string(),
       playerId: z.string(),
-      dice1: z.number().min(1).max(6),
-      dice2: z.number().min(1).max(6),
       botName: z.string().nullish(),
+      revision: z.number().int(),
+      action: turnAction,
     }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-        include: { players: { orderBy: { turnOrder: "asc" } } },
+    .mutation(async ({ ctx, input }) => ctx.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM game_sessions WHERE id = ${input.sessionId} FOR UPDATE`
+      const session = await tx.gameSession.findUnique({
+        where: { id: input.sessionId }, include: { players: { orderBy: { turnOrder: "asc" } } },
       })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
+      const race = session?.deckState as unknown as Race | null
+      if (!session || session.phase !== "playing" || !race?.view || input.revision !== race.view.revision) {
+        throw new TRPCError({ code: "CONFLICT", message: "This turn has changed. Refreshing the board." })
       }
-
-      if (session.phase !== "playing") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Game is not in progress." })
-      }
-
       assertActingTurn(session, input)
-
-      const claimed = await ctx.db.gameSession.updateMany({
-        where: { id: input.sessionId, currentTurn: session.currentTurn, dice1: null },
-        data: {
-          dice1: input.dice1,
-          dice2: input.dice2,
-        },
-      })
-      if (claimed.count === 0) {
-        throw new TRPCError({ code: "CONFLICT", message: "Dice already rolled this turn." })
-      }
-
-      return { success: true, total: input.dice1 + input.dice2 }
-    }),
-
-  endTurn: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      newLat: z.number().optional(),
-      newLng: z.number().optional(),
-      visitedPoiIds: z.array(z.string()).optional(),
-      movePath: z.array(z.string()).optional(),
-      botName: z.string().nullish(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-        include: { players: { orderBy: { turnOrder: "asc" } } },
-      })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
-      }
-
-      if (session.phase !== "playing") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Game is not in progress." })
-      }
-
-      const currentPlayer = assertActingTurn(session, input)
-      const turnPlayerId = currentPlayer.id
-
-      if (input.newLat != null && input.newLng != null) {
-        if (session.startLat != null && session.startLng != null) {
-          const bounds = areaSizeBounds(session.startLat, session.startLng, (session as Record<string, unknown>).areaSize as AreaSize ?? DEFAULT_AREA_SIZE)
-          const relaxed: GameBounds = {
-            south: bounds.south - (bounds.north - bounds.south) * 0.1,
-            north: bounds.north + (bounds.north - bounds.south) * 0.1,
-            west: bounds.west - (bounds.east - bounds.west) * 0.1,
-            east: bounds.east + (bounds.east - bounds.west) * 0.1,
-            corners: bounds.corners,
-          }
-          if (!isWithinBounds(input.newLat, input.newLng, relaxed)) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "Move is too far from the game area." })
-          }
-        }
-
-        await ctx.db.gamePlayer.update({
-          where: { id: turnPlayerId },
-          data: {
-            positionLat: input.newLat,
-            positionLng: input.newLng,
-          },
-        })
-      }
-
-      const existingVisited = new Set((currentPlayer.visitedPois as string[]) ?? [])
-      let updatedVisitedPois = [...existingVisited]
-      const tokenInventory = (session.tokenInventory as Record<string, number>) ?? {}
-      const playerTokens = (currentPlayer.tokens as Record<string, number>) ?? {}
-      const activityLog = (session.activityLog as unknown as ActivityEntry[]) ?? []
-      const newActivityEntries: ActivityEntry[] = []
-
-      if (input.visitedPoiIds && input.visitedPoiIds.length > 0) {
-        const deduped = new Set([...existingVisited, ...input.visitedPoiIds])
-        updatedVisitedPois = [...deduped]
-
-        const selectedPoisList = (session.selectedPois as Array<{ category: string; osmId: number; name: string | null; lat: number; lng: number }>) ?? []
-        const newlyVisited = input.visitedPoiIds.filter(id => !existingVisited.has(id))
-        for (const poiId of newlyVisited) {
-          const currentCount = tokenInventory[poiId] ?? 0
-          if (currentCount > 0) {
-            tokenInventory[poiId] = currentCount - 1
-            const [category] = poiId.split(":")
-            const colour = CATEGORY_TO_COLOUR[category ?? ""] ?? null
-            if (colour) {
-              playerTokens[colour] = (playerTokens[colour] ?? 0) + 1
-            }
-            const poi = selectedPoisList.find(p => `${p.category}:${p.osmId}` === poiId)
-            newActivityEntries.push({
-              type: "token_collected",
-              playerName: currentPlayer.name,
-              tokenColour: colour,
-              poiName: poi?.name ?? null,
-              poiCategory: category ?? null,
-              timestamp: new Date().toISOString(),
-              message: `${currentPlayer.name} collected a ${colour ?? "?"} token from ${poi?.name ?? UNNAMED_POI_LABELS[category ?? ""] ?? "a staging post"}`,
-            })
-          }
-        }
-
-        await ctx.db.gamePlayer.update({
-          where: { id: turnPlayerId },
-          data: {
-            visitedPois: updatedVisitedPois,
-            tokens: JSON.parse(JSON.stringify(playerTokens)),
-          },
-        })
-
-        if (newActivityEntries.length > 0 || Object.keys(tokenInventory).length > 0) {
-          const updatedLog = [...activityLog, ...newActivityEntries].slice(-50)
-          await ctx.db.gameSession.update({
-            where: { id: input.sessionId },
-            data: {
-              tokenInventory: JSON.parse(JSON.stringify(tokenInventory)),
-              activityLog: JSON.parse(JSON.stringify(updatedLog)),
-            },
-          })
-        }
-      }
-
-      const selectedPois = (session.selectedPois as Array<{ category: string; osmId: number }>) ?? []
-      const allVisited = selectedPois.length > 0 && selectedPois.every(
-        poi => updatedVisitedPois.includes(`${poi.category}:${poi.osmId}`)
-      )
-
-      let winner: string | null = null
-      if (allVisited && session.startLat != null && session.startLng != null) {
-        const playerLat = input.newLat ?? currentPlayer.positionLat
-        const playerLng = input.newLng ?? currentPlayer.positionLng
-        const distKm = haversineKm(playerLat, playerLng, session.startLat, session.startLng)
-        if (distKm < 1.5) {
-          await ctx.db.gamePlayer.update({
-            where: { id: turnPlayerId },
-            data: { hasReturnedToStart: true },
-          })
-          await ctx.db.gameSession.update({
-            where: { id: input.sessionId },
-            data: { phase: "ended" },
-          })
-          winner = currentPlayer.name
-        }
-      }
-
-      if (!winner) {
-        const nextTurn = (session.currentTurn + 1) % session.players.length
-        await ctx.db.gameSession.updateMany({
-          where: { id: input.sessionId, currentTurn: session.currentTurn },
-          data: {
-            currentTurn: nextTurn,
-            dice1: null,
-            dice2: null,
-            lastMovePath: input.movePath ? JSON.parse(JSON.stringify(input.movePath)) : Prisma.DbNull,
-            lastMovePlayer: currentPlayer.name,
-          },
-        })
-      }
-
-      return { success: true, winner }
-    }),
-
-  drawCard: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      poiCategory: z.string(),
-      gridKey: z.string(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const cards = await ctx.db.card.findMany({
-        where: { type: input.poiCategory },
-      })
-
-      if (cards.length === 0) {
-        return null
-      }
-
-      const card = cards[Math.floor(Math.random() * cards.length)]
-
-      await ctx.db.cardDraw.create({
-        data: {
-          cardId: card.id,
-          playerId: input.playerId,
-          sessionId: input.sessionId,
-          gridKey: input.gridKey,
-        },
-      })
-
-      return { title: card.title, body: card.body, type: card.type }
-    }),
+      const { data, players, result } = playTurn(session, race, input.action)
+      for (const player of players) await tx.gamePlayer.update({ where: { id: player.id }, data: player.data })
+      await tx.gameSession.update({ where: { id: session.id }, data: { ...data, previewPath: Prisma.DbNull } })
+      return result
+    })),
 
   deckDrawHistory: publicProcedure
     .input(z.object({ sessionId: z.string() }))
@@ -792,285 +502,6 @@ export const gameRouter = createTRPCRouter({
       if (!session?.deckState) return []
       const state = session.deckState as { drawHistory?: Array<{ cardId: string; playerName: string; drawnAt: string }> }
       return state.drawHistory ?? []
-    }),
-
-  drawDeckCard: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      deckType: z.enum(["edge", "motorway", "chance"]),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-        include: { players: { where: { id: input.playerId } } },
-      })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
-      }
-
-      const playerName = session.players[0]?.name ?? "Unknown"
-
-      const deckState = session.deckState as {
-        edgeDeck: string[]
-        motorwayDeck: string[]
-        chanceDeck: string[]
-        edgeDrawIndex: number
-        motorwayDrawIndex: number
-        chanceDrawIndex: number
-        drawHistory: Array<{ cardId: string; playerName: string; drawnAt: string }>
-      } | null
-
-      if (!deckState) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Deck state not initialised." })
-      }
-
-      let deck: string[]
-      let drawIndex: number
-      let deckKey: string
-      let indexKey: string
-
-      switch (input.deckType) {
-        case "edge":
-          deck = deckState.edgeDeck
-          drawIndex = deckState.edgeDrawIndex
-          deckKey = "edgeDeck"
-          indexKey = "edgeDrawIndex"
-          break
-        case "motorway":
-          deck = deckState.motorwayDeck
-          drawIndex = deckState.motorwayDrawIndex
-          deckKey = "motorwayDeck"
-          indexKey = "motorwayDrawIndex"
-          break
-        case "chance":
-          deck = deckState.chanceDeck
-          drawIndex = deckState.chanceDrawIndex
-          deckKey = "chanceDeck"
-          indexKey = "chanceDrawIndex"
-          break
-      }
-
-      let cardId: string
-      if (drawIndex >= deck.length) {
-        const sourceCards = input.deckType === "edge"
-          ? EDGE_DECK
-          : input.deckType === "motorway"
-            ? MOTORWAY_DECK
-            : CHANCE_DECK
-        const reshuffled = shuffleDeck(sourceCards.map((c) => c.id))
-        cardId = reshuffled[0]
-        deckState[deckKey as keyof typeof deckState] = reshuffled as never
-        deckState[indexKey as keyof typeof deckState] = 1 as never
-      } else {
-        cardId = deck[drawIndex]
-        deckState[indexKey as keyof typeof deckState] = (drawIndex + 1) as never
-      }
-
-      const drawHistory = deckState.drawHistory ?? []
-      drawHistory.push({ cardId, playerName, drawnAt: new Date().toISOString() })
-      deckState.drawHistory = drawHistory
-
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
-        data: { deckState: JSON.parse(JSON.stringify(deckState)) },
-      })
-
-      const card = cardById(cardId)
-      return card ? { cardId, card } : null
-    }),
-
-  placeObstruction: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      gridKey: z.string(),
-      color: z.enum(["blue", "yellow", "green"]),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-      })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
-      }
-
-      const obstructions = (session.obstructions as unknown as ObstructionToken[]) ?? []
-
-      const playerColorCount = obstructions.filter(
-        (o) => o.placedByPlayerId === input.playerId && o.color === input.color
-      ).length
-      if (playerColorCount >= OBSTRUCTIONS_PER_COLOUR) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Maximum ${OBSTRUCTIONS_PER_COLOUR} obstructions per colour per player.` })
-      }
-
-      const token: ObstructionToken = {
-        gridKey: input.gridKey,
-        color: input.color,
-        placedByPlayerId: input.playerId,
-      }
-
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
-        data: {
-          obstructions: JSON.parse(JSON.stringify([...obstructions, token])),
-        },
-      })
-
-      return { success: true }
-    }),
-
-  removeObstruction: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      gridKey: z.string(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-      })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
-      }
-
-      const obstructions = (session.obstructions as unknown as ObstructionToken[]) ?? []
-      const filtered = obstructions.filter((o) => o.gridKey !== input.gridKey)
-
-      await ctx.db.gameSession.update({
-        where: { id: input.sessionId },
-        data: {
-          obstructions: JSON.parse(JSON.stringify(filtered)),
-        },
-      })
-
-      return { success: true }
-    }),
-
-  applyChanceEffect: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      effectType: z.enum(["miss_turn", "return_to_start", "extra_throw", "shortcut_token"]),
-      missedTurns: z.number().optional(),
-      shortcutColor: z.enum(["red", "magenta", "black", "green", "yellow"]).optional(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-        include: { players: { orderBy: { turnOrder: "asc" } } },
-      })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
-      }
-
-      if (input.effectType === "miss_turn" && input.missedTurns) {
-        const currentPlayer = session.players[session.currentTurn]
-        if (currentPlayer) {
-          await ctx.db.gamePlayer.update({
-            where: { id: currentPlayer.id },
-            data: { missedTurns: input.missedTurns },
-          })
-        }
-      }
-
-      if (input.effectType === "return_to_start" && session.startLat != null && session.startLng != null) {
-        const currentPlayer = session.players[session.currentTurn]
-        if (currentPlayer) {
-          await ctx.db.gamePlayer.update({
-            where: { id: currentPlayer.id },
-            data: {
-              positionLat: session.startLat,
-              positionLng: session.startLng,
-            },
-          })
-        }
-      }
-
-      if (input.effectType === "shortcut_token" && input.shortcutColor) {
-        const currentPlayer = session.players[session.currentTurn]
-        const tokenKey = shortcutTokenKey(input.shortcutColor)
-        if (currentPlayer) {
-          for (const player of session.players) {
-            const tokens = (player.tokens as Record<string, number>) ?? {}
-            if (player.id === currentPlayer.id) {
-              tokens[tokenKey] = 1
-            } else if (tokens[tokenKey]) {
-              delete tokens[tokenKey]
-            } else {
-              continue
-            }
-            await ctx.db.gamePlayer.update({
-              where: { id: player.id },
-              data: { tokens: JSON.parse(JSON.stringify(tokens)) },
-            })
-          }
-        }
-      }
-
-      return { success: true }
-    }),
-
-  skipMissedTurn: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      botName: z.string().nullish(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const session = await ctx.db.gameSession.findUnique({
-        where: { id: input.sessionId },
-        include: { players: { orderBy: { turnOrder: "asc" } } },
-      })
-
-      if (!session) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found." })
-      }
-
-      const currentPlayer = session.players[session.currentTurn]
-      assertActingTurn(session, input)
-      if (!currentPlayer || currentPlayer.missedTurns <= 0) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "No missed turns to skip." })
-      }
-
-      await ctx.db.gamePlayer.update({
-        where: { id: currentPlayer.id },
-        data: { missedTurns: currentPlayer.missedTurns - 1 },
-      })
-
-      const nextTurn = (session.currentTurn + 1) % session.players.length
-      await ctx.db.gameSession.updateMany({
-        where: { id: input.sessionId, currentTurn: session.currentTurn },
-        data: {
-          currentTurn: nextTurn,
-          dice1: null,
-          dice2: null,
-        },
-      })
-
-      return { success: true, skippedPlayer: currentPlayer.name }
-    }),
-
-  updatePosition: publicProcedure
-    .input(z.object({
-      sessionId: z.string(),
-      playerId: z.string(),
-      lat: z.number(),
-      lng: z.number(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      await ctx.db.gamePlayer.update({
-        where: { id: input.playerId },
-        data: {
-          positionLat: input.lat,
-          positionLng: input.lng,
-        },
-      })
-
-      return { success: true }
     }),
 
   updatePreviewPath: publicProcedure
@@ -1095,6 +526,7 @@ export const gameRouter = createTRPCRouter({
     }))
     .mutation(async ({ ctx, input }) => {
       await ctx.db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM game_sessions WHERE id = ${input.sessionId} FOR UPDATE`
         const session = await tx.gameSession.findUnique({
           where: { id: input.sessionId },
           include: { players: { orderBy: { turnOrder: "asc" } } },
@@ -1107,7 +539,7 @@ export const gameRouter = createTRPCRouter({
         await tx.gamePlayer.delete({ where: { id: input.playerId } })
 
         const remaining = session.players.filter(p => p.id !== input.playerId)
-        if (remaining.length === 0) {
+        if (remaining.every(p => p.name.startsWith("Bot "))) {
           await tx.gameSession.delete({ where: { id: input.sessionId } })
           return
         }
@@ -1123,13 +555,32 @@ export const gameRouter = createTRPCRouter({
           return shifted % remaining.length
         }
         const wasCurrent = leavingIndex === session.currentTurn
+        const race = session.deckState as unknown as Race | null
+        const stock = (session.tokenInventory ?? {}) as Record<string, number>
+        if (race?.view && session.phase === "playing") {
+          const leaving = race.racers[input.playerId]
+          for (const id of leaving?.stack ?? []) stock[id]++
+          for (const id of Object.keys(stock)) stock[id] = Math.max(0, stock[id] - 1)
+          delete race.racers[input.playerId]
+          race.view.revision++
+          if (wasCurrent) {
+            race.paths = []
+            race.destinations = []
+            race.touched = []
+            race.collected = false
+            race.edge = null
+            Object.assign(race.view, { routes: [], blocks: [], rides: [], bonus: [], remaining: 0, drawn: null })
+          }
+        }
 
         await tx.gameSession.update({
           where: { id: input.sessionId },
           data: {
+            creatorPlayerId: session.creatorPlayerId === input.playerId ? remaining.find(p => !p.name.startsWith("Bot "))!.id : session.creatorPlayerId,
             currentTurn: adjustIndex(session.currentTurn),
             pickingPlayerIndex: adjustIndex(session.pickingPlayerIndex),
-            ...(wasCurrent ? { dice1: null, dice2: null } : {}),
+            ...(race?.view ? { deckState: JSON.parse(JSON.stringify(race)), tokenInventory: stock } : {}),
+            ...(wasCurrent ? { dice1: null, dice2: null, previewPath: Prisma.DbNull } : {}),
           },
         })
       })
@@ -1137,13 +588,3 @@ export const gameRouter = createTRPCRouter({
       return { success: true }
     }),
 })
-
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLng = (lng2 - lng1) * Math.PI / 180
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLng / 2) ** 2
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}

@@ -14,7 +14,7 @@ import PlayerCar from "./PlayerCar";
 import RecordMapCentreAndZoom from "./RecordMapCentreAndZoom";
 import RecordMapClick from "./RecordMapClick";
 import SelectGridSquares from "./SelectGridSquares";
-import ValidMoveHighlights from "./ValidMoveHighlights";
+
 import MapContextMenu from "./MapContextMenu";
 import ClickPositionMarker from "./ClickPositionMarker";
 import GridOverlay from "./GridOverlay";
@@ -81,10 +81,9 @@ export default function MapWithCars() {
   
   useEffect(() => {
     if (!map) return;
-    const timer = setTimeout(() => {
-      map.invalidateSize();
-    }, 100);
-    return () => clearTimeout(timer);
+    const resize = new ResizeObserver(() => map.invalidateSize());
+    resize.observe(map.getContainer());
+    return () => resize.disconnect();
   }, [map]);
 
   useEffect(() => {
@@ -102,10 +101,10 @@ export default function MapWithCars() {
   useEffect(() => {
     if (playerToZoom && map) {
       log.debug("zooming to player:", playerToZoom.name, "position:", playerToZoom.position);
-      map.flyTo(playerToZoom.position, 9);
+      map.setView(playerToZoom.position, usesBritishNationalGrid ? 7 : 14, { animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches });
       setPlayerZoomRequest(null);
     }
-  }, [playerToZoom, map, setPlayerZoomRequest]);
+  }, [playerToZoom, map, setPlayerZoomRequest, usesBritishNationalGrid]);
 
   useEffect(() => {
     if (!map || phase !== "playing" || activeLat === null || activeLng === null) return;
@@ -116,9 +115,10 @@ export default function MapWithCars() {
   }, [map, phase, currentPlayerName, activeLat, activeLng]);
 
   useEffect(() => {
-    if (!map || phase !== "picking" || !gameBounds || !sessionId) return;
+    if (!map || !gameBounds || !sessionId || phase === "picking") return;
     if (fittedSessionRef.current === sessionId) return;
     fittedSessionRef.current = sessionId;
+    if (useGameStore.getState().diceValues) return;
     map.fitBounds(
       [[gameBounds.south, gameBounds.west], [gameBounds.north, gameBounds.east]],
       { padding: [20, 20] }
@@ -196,13 +196,13 @@ export default function MapWithCars() {
         ) : (
           <div>waiting for access token</div>
         )}
-        {players.map((player) => (
+        {phase !== "picking" && players.map((player) => (
           <PlayerCar key={player.name} player={player} />
         ))}
         <RecordMapCentreAndZoom />
         <RecordMapClick />
         <SelectGridSquares />
-        <ValidMoveHighlights />
+
         <MapContextMenu />
         <ClickPositionMarker />
         <GridOverlay />

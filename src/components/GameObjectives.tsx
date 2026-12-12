@@ -1,128 +1,104 @@
 "use client"
 
-import { useMemo } from "react"
-import { Circle, CheckCircle2, MapPin, LocateFixed } from "lucide-react"
+import { useState } from "react"
+import { Check, Flag, MapPin } from "lucide-react"
 import { useGameStore } from "@/stores/game-store"
-import { POI_CATEGORY_LABELS, type PoiCategory } from "@/lib/poi-categories"
-import { POI_COLOURS, PUB_ICON_OPTIONS, SPIRE_ICON_OPTIONS, TOWER_ICON_OPTIONS, PHONE_ICON_OPTIONS, SCHOOL_ICON_OPTIONS } from "@/stores/poi-icons"
-import { usePubStore } from "@/stores/pub-store"
-import { useSpireStore, useTowerStore } from "@/stores/church-store"
-import { usePhoneStore } from "@/stores/phone-store"
-import { useSchoolStore } from "@/stores/school-store"
-import { usePoiSettingsStore } from "@/stores/poi-settings-store"
-import { type PoiIconOption } from "@/stores/poi-types"
+import { CATEGORY_TO_COLOUR, POST_NAMES, POI_CATEGORIES, type PoiCategory } from "@/lib/poi-categories"
+import { colouredSvg, POI_COLOURS } from "@/stores/poi-icons"
+import { useCategoryIconSvgs } from "@/hooks/use-category-icon-svgs"
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipPortal, TooltipArrow } from "@/components/ui/tooltip"
 import { cn } from "@/lib/cn"
-import { useShallow } from "zustand/react/shallow"
 
-function isWithinRange(lat1: number, lng1: number, lat2: number, lng2: number, metres: number): boolean {
-  const R = 6371000
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLng = (lng2 - lng1) * Math.PI / 180
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLng / 2) * Math.sin(dLng / 2)
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) <= metres
-}
+export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void) | null }) {
+  const selected = useGameStore(s => s.selectedPois)
+  const player = useGameStore(s => s.players.find(p => p.name === s.localPlayerName))
+  const [hovered, setHovered] = useState<PoiCategory | null>(null)
+  const icons = useCategoryIconSvgs()
+  const tokens = new Set(player?.visitedPois)
+  const posts = POI_CATEGORIES.map(category => {
+    const poi = selected?.find(p => p.category === category)
+    const held = tokens.has(category + ":" + poi?.osmId)
+    return { category, name: poi?.name, held }
+  })
+  const collected = posts.filter(p => p.held)
+  const needed = posts.filter(p => !p.held)
+  const count = collected.length + "/" + posts.length
 
-function resolveIcon<T extends string>(
-  options: PoiIconOption<T>[],
-  style: T,
-  detailMode: string,
-): string {
-  const option = options.find((o) => o.style === style) ?? options[0]!
-  return detailMode === "simple" ? option.simpleSvg : option.svg
-}
+  function token(category: PoiCategory, held: boolean, size: number) {
+    const colour = POI_COLOURS[category]
+    return (
+      <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full border-2 bg-white shadow-[inset_0_-3px_3px_#0002,0_2px_3px_#0002]"
+        style={{ backgroundColor: held ? colour : "white", borderColor: colour, width: size, height: size }}>
+        {held ? <Check size={size * 0.6} strokeWidth={4} color="white" /> : <span dangerouslySetInnerHTML={{ __html: colouredSvg(icons[category], colour, size * 0.66) }} />}
+      </span>
+    )
+  }
 
-function styledSvg(svgTemplate: string, colour: string, size: number): string {
-  return svgTemplate
-    .replace(/currentColor/g, colour)
-    .replace(/<svg /, `<svg width="${size}" height="${size}" `)
-}
+  const checklist = (
+    <div className="text-foreground">
+      <div className="flex items-center justify-between gap-3">
+        <strong className="text-base font-extrabold tracking-tight">Your tokens</strong>
+        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">{count} collected</span>
+      </div>
+      <div className="mt-3 flex gap-1.5" aria-hidden="true">
+        {posts.map(({ category, held }) => (
+          <span key={category} className="h-1.5 flex-1 rounded-full bg-muted" style={held ? { backgroundColor: POI_COLOURS[category] } : {}} />
+        ))}
+      </div>
+      {[needed, collected].map(items => !!items.length && (
+        <div key={items === needed ? "needed" : "collected"} className="mt-4">
+          <h3 className="mb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{items === needed ? "Still needed" : "Collected"}</h3>
+          {items.map(({ category, held, name }) => (
+            <div key={category} className={cn("-mx-2 flex items-center gap-2.5 rounded-xl px-2 py-1.5", category === hovered && "bg-primary/8")}>
+              {token(category, held, 34)}
+              <div className="min-w-0 flex-1 leading-tight">
+                <strong className="block text-sm">{POST_NAMES[category]}</strong>
+                {name && name !== POST_NAMES[category] && <span className="block truncate text-xs text-muted-foreground">{name}</span>}
+              </div>
+              <span className="flex items-center gap-1.5 text-xs font-semibold capitalize">
+                <span className="size-2 rounded-full ring-1 ring-black/10" style={{ background: POI_COLOURS[category] }} />
+                {CATEGORY_TO_COLOUR[category]}
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+      <div className="mt-3 flex items-center gap-2 border-t pt-3 text-xs font-semibold">
+        <Flag size={16} className="shrink-0 text-os-pink" fill="currentColor" />
+        {needed.length ? "Collect all five, then reach the finish." : "All five collected. Head to the finish!"}
+      </div>
+    </div>
+  )
 
-export default function GameObjectives({ wrap = false }: { wrap?: boolean }) {
-  const { selectedPois, players, localPlayerName } = useGameStore(useShallow((s) => ({ selectedPois: s.selectedPois, players: s.players, localPlayerName: s.localPlayerName })))
-  const pubIconStyle = usePubStore((s) => s.pubIconStyle)
-  const spireIconStyle = useSpireStore((s) => s.spireIconStyle)
-  const towerIconStyle = useTowerStore((s) => s.towerIconStyle)
-  const phoneIconStyle = usePhoneStore((s) => s.phoneIconStyle)
-  const schoolIconStyle = useSchoolStore((s) => s.schoolIconStyle)
-  const { iconDetailMode } = usePoiSettingsStore(useShallow((s) => ({ iconDetailMode: s.iconDetailMode })))
-
-  const categoryIcons: Record<string, string> = useMemo(() => ({
-    pub: styledSvg(resolveIcon(PUB_ICON_OPTIONS, pubIconStyle, iconDetailMode), POI_COLOURS.pub, 14),
-    spire: styledSvg(resolveIcon(SPIRE_ICON_OPTIONS, spireIconStyle, iconDetailMode), POI_COLOURS.spire, 14),
-    tower: styledSvg(resolveIcon(TOWER_ICON_OPTIONS, towerIconStyle, iconDetailMode), POI_COLOURS.tower, 14),
-    phone: styledSvg(resolveIcon(PHONE_ICON_OPTIONS, phoneIconStyle, iconDetailMode), POI_COLOURS.phone, 14),
-    school: styledSvg(resolveIcon(SCHOOL_ICON_OPTIONS, schoolIconStyle, iconDetailMode), POI_COLOURS.school, 14),
-  }), [iconDetailMode, pubIconStyle, spireIconStyle, towerIconStyle, phoneIconStyle, schoolIconStyle])
-
-  if (!selectedPois || selectedPois.length === 0) return null
-
-  const localPlayer = players.find(p => p.name === localPlayerName)
-  const visitedSet = new Set(localPlayer?.visitedPois ?? [])
-  const playerPos = localPlayer ? localPlayer.position : null
-  const allVisited = selectedPois.every(poi => visitedSet.has(`${poi.category}:${poi.osmId}`))
+  if (!onOpen) return checklist
 
   return (
-    <div className={cn("flex items-center gap-3", wrap ? "flex-wrap" : "flex-nowrap overflow-x-auto")}>
-      <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide whitespace-nowrap shrink-0 mr-1">
-        Staging Posts
-      </span>
-      {selectedPois.map((poi) => {
-          const poiId = `${poi.category}:${poi.osmId}`
-          const visited = visitedSet.has(poiId)
-          const nearby = !visited && playerPos !== null && isWithinRange(playerPos[0], playerPos[1], poi.lat, poi.lng, 1500)
-          const colour = POI_COLOURS[poi.category as keyof typeof POI_COLOURS]
-
-          return (
-            <div
-              key={poiId}
-              className={cn(
-                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border shrink-0",
-                visited
-                  ? ""
-                  : "bg-card border-input",
-                nearby && "border-amber-400 animate-pulse",
-              )}
-              style={visited ? { backgroundColor: `${colour}20`, borderColor: colour, boxShadow: `0 0 8px ${colour}40, 0 0 0 2px ${colour}60` } : undefined}
-            >
-              <span
-                className="shrink-0 flex items-center w-3.5 h-3.5 overflow-hidden"
-                dangerouslySetInnerHTML={{ __html: categoryIcons[poi.category] ?? "" }}
-              />
-              <span className={cn("font-medium", visited && "text-white")} style={visited ? { textShadow: `0 0 6px ${colour}` } : undefined}>
-                {POI_CATEGORY_LABELS[poi.category as PoiCategory] ?? poi.category}
+    <Tooltip delayDuration={150} onOpenChange={open => { if (!open) setHovered(null) }}>
+      <TooltipTrigger asChild>
+        <button className="flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold" onClick={onOpen}
+          aria-label={count + " tokens"} onPointerLeave={() => setHovered(null)}>
+          <MapPin size={16} />{count} <span className="hidden sm:inline">tokens</span>
+          <span className="ml-3 hidden items-center gap-2 lg:flex">
+            {posts.map(({ category, held }) => (
+              <span key={category} className="flex items-center gap-1.5 rounded-lg py-1 hover:bg-white/10"
+                onPointerEnter={() => setHovered(category)} onPointerLeave={() => setHovered(null)}>
+                {token(category, held, 28)}
+                <span className="hidden text-xs xl:inline">{POST_NAMES[category]}</span>
               </span>
-              {visited ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: colour }} />
-              ) : nearby ? (
-                <LocateFixed className="h-4 w-4 shrink-0 text-amber-400" />
-              ) : (
-                <Circle className="h-4 w-4 shrink-0 text-muted-foreground/40" />
-              )}
-            </div>
-          )
-        })}
-        <div
-          className={cn(
-            "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border",
-            localPlayer?.hasReturnedToStart
-              ? "bg-primary/10 border-primary/30 text-primary"
-              : allVisited
-                ? "bg-card border-input animate-pulse"
-                : "bg-card border-input opacity-50"
-          )}
-        >
-          {localPlayer?.hasReturnedToStart ? (
-            <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
-          ) : (
-            <MapPin className={cn("h-3.5 w-3.5 shrink-0", allVisited ? "text-orange-500" : "text-muted-foreground")} />
-          )}
-          <span className={cn("font-medium", localPlayer?.hasReturnedToStart && "line-through opacity-70")}>
-            Return to start
+            ))}
+            <span className={cn("inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold", !needed.length ? "bg-os-pink text-white" : "opacity-80")}>
+              <Flag size={14} />{!needed.length ? "Head to the finish" : "Finish"}
+            </span>
           </span>
-        </div>
-    </div>
+        </button>
+      </TooltipTrigger>
+      <TooltipPortal>
+        <TooltipContent side="bottom" sideOffset={9} collisionPadding={12}
+          className="z-[5000] w-[330px] max-w-[calc(100vw-24px)] overflow-visible rounded-[20px] border-0 bg-card p-0 shadow-[0_12px_40px_#19104136,0_2px_6px_#18102c25]">
+          <div className="max-h-[calc(100dvh-94px)] overflow-y-auto p-5">{checklist}</div>
+          <TooltipArrow width={18} height={9} className="fill-card" />
+        </TooltipContent>
+      </TooltipPortal>
+    </Tooltip>
   )
 }

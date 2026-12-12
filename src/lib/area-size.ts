@@ -47,9 +47,9 @@ export function areaSizeBounds(startLat: number, startLng: number, areaSize: Are
   const halfH = Math.floor(preset.heightKm / 2) * 1000;
 
   const westE = gridE - halfW;
-  const eastE = gridE + halfW + 1000;
+  const eastE = gridE + halfW;
   const southN = gridN - halfH;
-  const northN = gridN + halfH + 1000;
+  const northN = gridN + halfH;
 
   const [swLng, swLat] = proj4(BNG, "EPSG:4326", [westE, southN]);
   const [seLng, seLat] = proj4(BNG, "EPSG:4326", [eastE, southN]);
@@ -57,10 +57,10 @@ export function areaSizeBounds(startLat: number, startLng: number, areaSize: Are
   const [nwLng, nwLat] = proj4(BNG, "EPSG:4326", [westE, northN]);
 
   return {
-    south: swLat,
-    north: neLat,
-    west: swLng,
-    east: neLng,
+    south: Math.min(swLat, seLat),
+    north: Math.max(neLat, nwLat),
+    west: Math.min(swLng, nwLng),
+    east: Math.max(seLng, neLng),
     corners: [
       { lat: swLat, lng: swLng },
       { lat: seLat, lng: seLng },

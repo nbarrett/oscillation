@@ -14,7 +14,7 @@ export interface ObstructionType {
   placement: string
 }
 
-export const OBSTRUCTIONS_PER_COLOUR = 3
+export const OBSTRUCTIONS_PER_COLOUR = 1
 
 export const OBSTRUCTION_TYPES: ObstructionType[] = [
   { color: "blue", label: "Blue", hex: "#3b82f6", placement: "where a river or canal crosses the road" },

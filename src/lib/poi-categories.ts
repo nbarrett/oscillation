@@ -1,8 +1,24 @@
 export type PoiCategory = "pub" | "spire" | "tower" | "phone" | "school";
 
-export const POI_CATEGORIES: PoiCategory[] = ["pub", "spire", "tower", "phone", "school"];
+export const POI_CATEGORIES: PoiCategory[] = ["tower", "spire", "phone", "school", "pub"];
 
-export const MIN_POIS_PER_CATEGORY = 5;
+export const MIN_POIS_PER_CATEGORY = 1;
+
+export const CATEGORY_TO_COLOUR: Record<PoiCategory, string> = {
+  tower: "pink",
+  spire: "black",
+  phone: "yellow",
+  school: "green",
+  pub: "blue",
+}
+
+export const POST_NAMES: Record<PoiCategory, string> = {
+  tower: "Church tower",
+  spire: "Church spire",
+  phone: "Phone box",
+  school: "School",
+  pub: "Pub",
+}
 
 export const POI_CATEGORY_LABELS: Record<PoiCategory, string> = {
   pub: "Pubs",
@@ -24,14 +40,15 @@ export interface PoiValidationResult {
   errorDetails?: string;
 }
 
-const SPIRE_TOWER_TYPES = new Set(["spire", "steeple"]);
-const SPIRE_NAME_PATTERNS = /\bcathedral\b|\bminster\b/i;
+const verifiedChurches = new Map<number, "spire" | "tower">([
+  [26344507, "tower"], [150907265, "tower"], [33167535, "spire"], [118943795, "spire"],
+  [123090965, "tower"], [304699783, "tower"], [60903337, "spire"], [118651636, "spire"],
+  [28021345, "tower"], [191475362, "tower"], [530024035, "spire"],
+])
 
-export function classifyChurch(tags: Record<string, string>, elementId: number = 0): "spire" | "tower" {
-  const towerType = tags["tower:type"];
-  if (towerType && SPIRE_TOWER_TYPES.has(towerType)) return "spire";
-  if (tags["building"] === "cathedral") return "spire";
-  const name = tags["name"] ?? "";
-  if (SPIRE_NAME_PATTERNS.test(name)) return "spire";
-  return elementId % 2 === 0 ? "spire" : "tower";
+export function classifyChurch(tags: Record<string, string>, elementId: number): "spire" | "tower" | null {
+  const type = tags["tower:type"]
+  if (type === "spire" || type === "steeple" || tags["roof:shape"] === "spire") return "spire"
+  if (type === "tower" || type === "bell_tower") return "tower"
+  return verifiedChurches.get(elementId) ?? null
 }

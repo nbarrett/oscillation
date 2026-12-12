@@ -1,256 +1,137 @@
 "use client"
 
-import { useRef, useState } from "react"
-import { ChevronDown, ChevronLeft, ChevronRight, Minus, X } from "lucide-react"
-import { useGameStore, GameTurnState } from "@/stores/game-store"
-import { useDeckStore } from "@/stores/deck-store"
-import { cancelRoadDataLoad } from "@/lib/road-data"
-import { cn } from "@/lib/cn"
-import ObstructionPanel from "./ObstructionPanel"
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { useMap } from "react-leaflet"
+import { ChevronDown, GripVertical, LocateFixed, Minus } from "lucide-react"
+import { useCurrentPlayer, useGameStore } from "@/stores/game-store"
+import { useCarStore } from "@/stores/car-store"
+import { useChatStore } from "@/stores/chat-store"
+import { gridKeyToCenter } from "@/lib/grid-polygon"
+import { nearestRoadPosition } from "@/lib/road-data"
+import { turnPanelPosition, type Point } from "@/lib/turn-panel"
+import { Button } from "@/components/ui/button"
 
-export default function MovementOverlay() {
-  const gameTurnState = useGameStore((s) => s.gameTurnState)
-  const diceResult = useGameStore((s) => s.diceResult)
-  const movementPath = useGameStore((s) => s.movementPath)
-  const currentPlayerName = useGameStore((s) => s.currentPlayerName)
-  const previewPaths = useGameStore((s) => s.previewPaths)
-  const previewPathIndex = useGameStore((s) => s.previewPathIndex)
-  const cyclePreviewPath = useGameStore((s) => s.cyclePreviewPath)
-  const confirmPreviewPath = useGameStore((s) => s.confirmPreviewPath)
-  const setPendingEndTurn = useGameStore((s) => s.setPendingEndTurn)
-  const pathDiagnostics = useGameStore((s) => s.pathDiagnostics)
-  const diceRolling = useGameStore((s) => s.diceRolling)
-  const diceValues = useGameStore((s) => s.diceValues)
-  const localPlayerName = useGameStore((s) => s.localPlayerName)
-  const roadDataStatus = useGameStore((s) => s.roadDataStatus)
+interface MovementOverlayProps {
+  status: string
+  detail: string | null
+  onCycle: ((direction: 1 | -1) => void) | null
+  children: ReactNode
+}
 
-  const isPlacingObstruction = useDeckStore((s) => s.isPlacingObstruction)
-  const isRemovingObstruction = useDeckStore((s) => s.isRemovingObstruction)
-
-  const [diagOpen, setDiagOpen] = useState(false)
+export default function MovementOverlay({ status, detail, onCycle, children }: MovementOverlayProps) {
+  const map = useMap()
+  const host = map.getContainer().parentElement
+  const panel = useRef<HTMLElement>(null)
+  const drag = useRef<Point | null>(null)
+  const lastWheel = useRef(0)
+  const [manual, setManual] = useState<Point | null>(null)
   const [collapsed, setCollapsed] = useState(false)
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
-  const dragStart = useRef<{ mx: number; my: number; ox: number; oy: number } | null>(null)
+  const player = useCurrentPlayer()
+  const carSize = useCarStore(s => s.carSize)
+  const chatOpen = useChatStore(s => s.isOpen)
+  const me = useGameStore(s => s.localPlayerName)
+  const race = useGameStore(s => s.race)
+  const ready = useGameStore(s => s.roadDataStatus === "loaded")
+  const lat = player?.position[0] ?? null
+  const lng = player?.position[1] ?? null
 
-  function beginDrag(clientX: number, clientY: number) {
-    dragStart.current = { mx: clientX, my: clientY, ox: dragOffset?.x ?? 0, oy: dragOffset?.y ?? 0 }
-  }
+  const parked = useMemo(() => {
+    const position = lat !== null && lng !== null ? [lat, lng] as [number, number] : null
+    return position && ready ? nearestRoadPosition(...position) ?? position : position
+  }, [lat, lng, ready])
+  const route = useMemo(() => {
+    const keys = race ? [...race.routes.flat(), ...race.rides, ...race.blocks.map(b => b.gridKey)] : []
+    return Array.from(new Set(keys), gridKeyToCenter)
+  }, [race])
 
-  function moveDrag(clientX: number, clientY: number) {
-    if (!dragStart.current) return
-    setDragOffset({
-      x: dragStart.current.ox + clientX - dragStart.current.mx,
-      y: dragStart.current.oy + clientY - dragStart.current.my,
-    })
-  }
-
-  function endDrag() {
-    dragStart.current = null
-  }
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest("button")) return
-    beginDrag(e.clientX, e.clientY)
-    const onMove = (ev: MouseEvent) => moveDrag(ev.clientX, ev.clientY)
-    const onUp = () => {
-      endDrag()
-      window.removeEventListener("mousemove", onMove)
-      window.removeEventListener("mouseup", onUp)
+  useLayoutEffect(() => {
+    const element = panel.current
+    if (!element || !host) return
+    const chat = host.parentElement?.querySelector("[data-game-chat]")
+    const update = () => {
+      if (!map.getPane("mapPane")?.isConnected) return
+      const bounds = host.getBoundingClientRect()
+      const box = chat?.getBoundingClientRect()
+      const { x, y } = turnPanelPosition({
+        map: { width: bounds.width, height: bounds.height, top: bounds.top < 6 ? 64 : 8 },
+        panel: { width: element.offsetWidth, height: element.offsetHeight },
+        car: parked ? map.latLngToContainerPoint(parked) : { x: bounds.width / 2, y: bounds.height / 2 },
+        carSize,
+        route: manual ? [] : route.map(point => map.latLngToContainerPoint(point)),
+        chat: box ? { x: box.left - bounds.left - 10, y: box.top - bounds.top - 10, width: box.width + 20, height: box.height + 20 } : null,
+        manual,
+      })
+      element.style.left = x + "px"
+      element.style.top = y + "px"
     }
-    window.addEventListener("mousemove", onMove)
-    window.addEventListener("mouseup", onUp)
-  }
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    observer.observe(host)
+    if (chat) observer.observe(chat)
+    map.on("moveend zoomend resize", update)
+    update()
+    return () => {
+      observer.disconnect()
+      map.off("moveend zoomend resize", update)
+    }
+  }, [host, map, parked, carSize, route, manual, chatOpen])
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if ((e.target as HTMLElement).closest("button")) return
-    const touch = e.touches[0]
-    beginDrag(touch.clientX, touch.clientY)
-  }
+  if (!host) return null
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!dragStart.current) return
-    const touch = e.touches[0]
-    moveDrag(touch.clientX, touch.clientY)
-  }
-
-  const isMyTurn = localPlayerName !== null && localPlayerName === currentPlayerName
-  const isBotTurn = currentPlayerName?.startsWith("Bot ") ?? false
-  const showPreviews = isMyTurn && gameTurnState === GameTurnState.DICE_ROLLED && diceResult && movementPath.length === 0 && previewPaths.length > 0
-  const showRollDice = isMyTurn && gameTurnState === GameTurnState.ROLL_DICE
-  const showFreeSelection = isMyTurn && gameTurnState === GameTurnState.DICE_ROLLED && diceResult && previewPaths.length === 0
-  const showBotRolling = isBotTurn && diceRolling
-  const showBotResult = isBotTurn && !diceRolling && diceValues && gameTurnState === GameTurnState.DICE_ROLLED
-  const showObstruction = isMyTurn && (!!isPlacingObstruction || !!isRemovingObstruction)
-
-  if (!showPreviews && !showRollDice && !showFreeSelection && !showBotRolling && !showBotResult && !showObstruction) return null
-
-  return (
-    <div
-      className="absolute z-1000 left-1/2 bottom-3 md:bottom-auto md:top-3 w-[min(100%-1.5rem,28rem)] md:w-auto"
-      style={dragOffset ? { transform: `translate(calc(-50% + ${dragOffset.x}px), ${dragOffset.y}px)` } : { transform: "translateX(-50%)" }}
-    >
-      <div
-        className="bg-primary/95 text-primary-foreground px-3 py-2 md:px-4 md:py-2.5 rounded-xl shadow-2xl text-center cursor-grab active:cursor-grabbing select-none touch-none"
-        onMouseDown={handleMouseDown}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={endDrag}
-      >
-        <div className="flex items-center justify-end gap-1 -mt-0.5 mb-1">
-          <button
-            onClick={() => setCollapsed((value) => !value)}
-            className="p-1 rounded-md hover:bg-primary-foreground/20"
-            aria-label={collapsed ? "Expand overlay" : "Collapse overlay"}
-          >
-            {collapsed ? <ChevronDown className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
-          </button>
-          {showPreviews && (
-            <button
-              onClick={() => useGameStore.getState().setPreviewPaths([])}
-              className="p-1 rounded-md hover:bg-primary-foreground/20"
-              aria-label="Hide routes"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        {collapsed ? (
-          <div className="text-sm font-semibold pointer-events-none pb-0.5">
-            {showObstruction
-              ? isRemovingObstruction ? "Remove an obstruction" : "Place an obstruction"
-              : showPreviews
-                ? `Move ${previewPathIndex + 1}/${previewPaths.length}`
-                : showRollDice
-                  ? "Roll the dice"
-                  : showBotRolling
-                    ? `${currentPlayerName} rolling`
-                    : showBotResult && diceValues
-                      ? `${currentPlayerName}: ${diceValues[0] + diceValues[1]}`
-                      : `Move ${diceResult}`}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3 pb-1">
-            {showObstruction && <ObstructionPanel />}
-            {showBotRolling && (
-              <div className="text-base md:text-lg font-bold pointer-events-none">
-                {currentPlayerName} is rolling the dice...
-              </div>
-            )}
-            {showBotResult && (
-              <div className="text-base md:text-lg font-bold pointer-events-none">
-                {currentPlayerName} threw {diceValues[0] + diceValues[1]}!
-              </div>
-            )}
-            {showRollDice && (
-              <div className="text-base md:text-lg font-bold pointer-events-none">
-                {isMyTurn ? "Your" : `${currentPlayerName}\u2019s`} turn — Roll the dice!
-              </div>
-            )}
-            {showFreeSelection && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2 md:gap-3">
-                  <div className="text-sm md:text-lg font-bold">
-                    {roadDataStatus === "loading"
-                      ? "Loading road data..."
-                      : roadDataStatus === "error"
-                        ? "Road data failed to load"
-                        : movementPath.length > 0
-                          ? `Moves: ${movementPath.length}/${diceResult} — tap to extend`
-                          : `Move ${diceResult} squares — tap a road square`}
-                  </div>
-                  {roadDataStatus === "error" || roadDataStatus === "loading" ? (
-                    <button
-                      onClick={() => {
-                        cancelRoadDataLoad()
-                        useGameStore.getState().setRoadDataStatus("idle")
-                        useGameStore.getState().triggerPreviewRecompute()
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-sm font-bold hover:bg-red-200 transition-colors"
-                    >
-                      {roadDataStatus === "loading" ? "Restart" : "Retry"}
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => {
-                        useGameStore.getState().setShowPreviewPaths(true)
-                        useGameStore.getState().triggerPreviewRecompute()
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-primary-foreground text-primary text-sm font-bold hover:bg-primary-foreground/90 transition-colors shrink-0"
-                    >
-                      Show Routes
-                    </button>
-                  )}
-                </div>
-                {pathDiagnostics && (
-                  <div className="text-xs">
-                    <button
-                      onClick={() => setDiagOpen((o) => !o)}
-                      className="flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity"
-                    >
-                      <ChevronDown className={cn("h-3 w-3 transition-transform", diagOpen && "rotate-180")} />
-                      Why no routes?
-                    </button>
-                    {diagOpen && (
-                      <div className="mt-1.5 bg-black/20 rounded-lg px-3 py-2 text-left space-y-0.5 font-mono">
-                        <div>Dice: {pathDiagnostics.dice}</div>
-                        <div>Reachable grids (BFS): {pathDiagnostics.reachable}</div>
-                        <div>At exact {pathDiagnostics.dice} steps: {pathDiagnostics.atExactSteps}</div>
-                        <div>↳ with A/B road: {pathDiagnostics.atExactStepsABRoad}</div>
-                        <div>↳ with any road: {pathDiagnostics.atExactStepsAnyRoad}</div>
-                        <div>Occupied grids: {pathDiagnostics.occupied}</div>
-                        <div>Start: {pathDiagnostics.startGridKey}</div>
-                        <div>Start inside game area: {pathDiagnostics.startInsideArea ? "yes" : "no"}</div>
-                        <div>Start has road: {pathDiagnostics.startHasRoad ? "yes" : "no"}</div>
-                        <div>Paths found: {pathDiagnostics.pathsFound}</div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            {showPreviews && (
-              <div className="flex items-center gap-2 md:gap-3">
-                <button
-                  onClick={() => cyclePreviewPath(-1)}
-                  className="p-1.5 rounded-lg hover:bg-primary-foreground/20 transition-colors"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-                <div className="min-w-28">
-                  <div className="text-sm md:text-lg font-bold">
-                    Move {previewPathIndex + 1} of {previewPaths.length}
-                  </div>
-                  <div className="text-xs opacity-80">
-                    or tap a green square
-                  </div>
-                </div>
-                <button
-                  onClick={() => cyclePreviewPath(1)}
-                  className="p-1.5 rounded-lg hover:bg-primary-foreground/20 transition-colors"
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </button>
-                <button
-                  onClick={() => confirmPreviewPath()}
-                  className="ml-1 px-2.5 py-1.5 rounded-lg bg-primary-foreground text-primary text-sm font-bold hover:bg-primary-foreground/90 transition-colors"
-                >
-                  Select
-                </button>
-                <button
-                  onClick={() => {
-                    confirmPreviewPath()
-                    setPendingEndTurn(true)
-                  }}
-                  className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg bg-primary-foreground text-primary text-sm font-bold hover:bg-primary-foreground/90 transition-colors"
-                >
-                  Select & End
-                </button>
-              </div>
-            )}
-          </div>
+  return createPortal(
+    <section ref={panel} className="turn-panel" aria-label="Turn controls"
+      onWheel={event => {
+        if (!onCycle || collapsed || event.ctrlKey || event.metaKey || document.querySelector("[role=dialog]")) return
+        const amount = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+        if (!amount || (event.deltaMode === 0 && Math.abs(amount) < 3) || event.timeStamp - lastWheel.current < 160) return
+        lastWheel.current = event.timeStamp
+        onCycle(amount > 0 ? 1 : -1)
+      }}>
+      <div className="turn-heading">
+        <button type="button" className="turn-grip" aria-label="Move turn controls"
+          title="Drag to move or use the arrow keys. Double-click to reset."
+          onPointerDown={event => {
+            const element = panel.current
+            if (!element || event.button !== 0 || !event.isPrimary) return
+            event.currentTarget.setPointerCapture(event.pointerId)
+            drag.current = { x: event.clientX - element.offsetLeft, y: event.clientY - element.offsetTop }
+          }}
+          onPointerMove={event => {
+            if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+            setManual({ x: event.clientX - drag.current.x, y: event.clientY - drag.current.y })
+          }}
+          onLostPointerCapture={() => { drag.current = null }}
+          onDoubleClick={() => setManual(null)}
+          onKeyDown={event => {
+            const element = panel.current
+            if (!element) return
+            if (event.key === "Enter" || event.key === " ") setManual(null)
+            if (!event.key.startsWith("Arrow")) return
+            event.preventDefault()
+            const dx = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0
+            const dy = event.key === "ArrowUp" ? -16 : event.key === "ArrowDown" ? 16 : 0
+            setManual({ x: element.offsetLeft + dx, y: element.offsetTop + dy })
+          }}>
+          <GripVertical className="shrink-0 text-muted-foreground" size={17} />
+          <span className="min-w-0 truncate" aria-live="polite">
+            <strong>{status}</strong>
+            {detail && !collapsed && <span className="ml-2 text-xs text-muted-foreground">{detail}</span>}
+          </span>
+        </button>
+        {!collapsed && (
+          <Button size="icon" variant="ghost" aria-label="Find my car" title="Find my car" onClick={() => {
+            setManual(null)
+            useGameStore.getState().setPlayerZoomRequest(me)
+          }}><LocateFixed size={17} /></Button>
         )}
+        <Button size="icon" variant="ghost" aria-label={collapsed ? "Expand turn controls" : "Minimise turn controls"}
+          aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? <ChevronDown size={18} /> : <Minus size={17} />}
+        </Button>
       </div>
-    </div>
+      <div hidden={collapsed}>{children}</div>
+    </section>,
+    host
   )
 }

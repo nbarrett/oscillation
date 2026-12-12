@@ -1,9 +1,10 @@
 "use client"
 
 import { useMemo } from "react"
-import { Signpost, TrainTrack, Shuffle } from "lucide-react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { EDGE_DECK, MOTORWAY_DECK, CHANCE_DECK, type EdgeCard, type MotorwayCard, type ChanceCard, type GameCard, type DeckType } from "@/lib/card-decks"
+import { Shuffle } from "lucide-react"
+import { DECK_CONFIG } from "./CardDrawDialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { EDGE_DECK, MOTORWAY_DECK, CHANCE_DECK, type GameCard, type DeckType } from "@/lib/card-decks"
 import { trpc } from "@/lib/trpc/client"
 import { cn } from "@/lib/cn"
 
@@ -17,54 +18,6 @@ interface DrawRecord {
   cardId: string
   playerName: string
   drawnAt: string
-}
-
-const DECK_CONFIG: Record<DeckType, {
-  label: string
-  icon: React.ReactNode
-  headerGradient: string
-  bgGradient: string
-  borderColor: string
-  textColor: string
-  badgeColor: string
-}> = {
-  edge: {
-    label: "Edge Deck",
-    icon: <Signpost className="h-4 w-4" />,
-    headerGradient: "from-orange-700 to-orange-900",
-    bgGradient: "from-orange-50 to-amber-50 dark:from-orange-950/40 dark:to-amber-950/40",
-    borderColor: "border-orange-300 dark:border-orange-700",
-    textColor: "text-orange-900 dark:text-orange-100",
-    badgeColor: "bg-orange-600",
-  },
-  motorway: {
-    label: "Motorway Deck",
-    icon: <TrainTrack className="h-4 w-4" />,
-    headerGradient: "from-indigo-700 to-indigo-900",
-    bgGradient: "from-indigo-50 to-blue-50 dark:from-indigo-950/40 dark:to-blue-950/40",
-    borderColor: "border-indigo-300 dark:border-indigo-700",
-    textColor: "text-indigo-900 dark:text-indigo-100",
-    badgeColor: "bg-indigo-600",
-  },
-  chance: {
-    label: "Chance Deck",
-    icon: <Shuffle className="h-4 w-4" />,
-    headerGradient: "from-red-700 to-rose-900",
-    bgGradient: "from-red-50 to-rose-50 dark:from-red-950/40 dark:to-rose-950/40",
-    borderColor: "border-red-300 dark:border-red-700",
-    textColor: "text-red-900 dark:text-red-100",
-    badgeColor: "bg-red-600",
-  },
-}
-
-function cardBodyText(card: GameCard): string {
-  if (card.deck === "chance") return (card as ChanceCard).body
-  if (card.deck === "edge") {
-    const c = card as EdgeCard
-    return `Take the ${c.ordinal} ${c.roadType}-road ${c.direction}`
-  }
-  const c = card as MotorwayCard
-  return `Head to the ${c.ordinal} ${c.infrastructure} to the ${c.compass}`
 }
 
 const CARD_TILTS = [-2, 1, -1, 2, 0, -2, 1, 0, -1, 2, 1, -2]
@@ -117,12 +70,10 @@ function GameCardTile({ card, draws }: { card: GameCard; draws: DrawRecord[] }) 
             `bg-linear-to-br ${config.bgGradient}`,
           )}
         >
-          <p className={cn("text-[10px] font-semibold leading-tight", config.textColor)}>
+          <p className={cn("text-xs font-semibold leading-tight", config.textColor)}>
             {card.title}
           </p>
-          <p className="text-[9px] text-muted-foreground leading-tight">
-            {cardBodyText(card)}
-          </p>
+          {card.deck === "chance" && <p className="text-[11px] text-muted-foreground leading-tight">{card.body}</p>}
         </div>
 
         {isDrawn && (
@@ -194,18 +145,18 @@ export default function CardBrowser({ open, onClose, sessionId }: CardBrowserPro
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-w-5xl w-full max-h-[85vh] flex flex-col p-0">
+      <DialogContent className="max-w-5xl w-[96vw] max-h-[85dvh] flex flex-col rounded-2xl p-0">
         <DialogHeader className="px-6 pt-5 pb-3 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2 text-lg">
             <Shuffle className="h-5 w-5 text-primary" />
             Card Decks
           </DialogTitle>
-          <p className="text-sm text-muted-foreground">
+          <DialogDescription>
             {drawHistory.length} card{drawHistory.length !== 1 ? "s" : ""} drawn this game
-          </p>
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+        <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 space-y-6">
           <DeckSection
             deck={EDGE_DECK}
             deckType="edge"

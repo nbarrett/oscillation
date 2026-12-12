@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
+import { colours } from "@/lib/utils";
 import { useGameStore } from "@/stores/game-store";
 
 export default function GameBoundary() {
@@ -39,8 +40,8 @@ export default function GameBoundary() {
     );
 
     borderRef.current = L.polygon(boundary, {
-      color: "#d40058",
-      weight: 4,
+      color: colours.osMapsPink,
+      weight: 2,
       opacity: 1,
       fill: false,
       interactive: false,
@@ -50,7 +51,7 @@ export default function GameBoundary() {
       color: "transparent",
       weight: 0,
       fillColor: "#1a1a2e",
-      fillOpacity: 0.55,
+      fillOpacity: 0.38,
       interactive: false,
     }).addTo(map);
 

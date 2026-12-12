@@ -1,3 +1,4 @@
+import type { RaceView } from "@/lib/race"
 import { create } from "zustand"
 import { persist, createJSONStorage } from "zustand/middleware"
 import { log } from "@/lib/utils"
@@ -34,7 +35,7 @@ export interface SelectedPoi {
 }
 
 export interface ActivityEntry {
-  type: "token_collected" | "player_joined"
+  type: "token_collected" | "player_joined" | "turn"
   playerName: string
   tokenColour: string | null
   poiName: string | null
@@ -133,6 +134,7 @@ interface GameState {
   pendingServerUpdate: boolean;
   phase: GamePhase;
   creatorPlayerId: string | null;
+  race: RaceView | null;
   selectedPois: SelectedPoi[] | null;
   poiCandidates: SelectedPoi[] | null;
   winnerName: string | null;
@@ -258,6 +260,7 @@ export const useGameStore = create<GameState>()(
       pendingServerUpdate: false,
       phase: "lobby" as GamePhase,
       creatorPlayerId: null,
+      race: null,
       selectedPois: null,
       poiCandidates: null,
       winnerName: null,
@@ -298,9 +301,10 @@ export const useGameStore = create<GameState>()(
       setPreviewPathIndex: (previewPathIndex) => set({ previewPathIndex }),
 
       cyclePreviewPath: (direction) => {
-        const { previewPaths, previewPathIndex } = get();
-        if (previewPaths.length === 0) return;
-        const next = (previewPathIndex + direction + previewPaths.length) % previewPaths.length;
+        const { race, previewPaths, previewPathIndex } = get();
+        const count = race?.blocks.length || race?.rides.length || previewPaths.length;
+        if (count === 0) return;
+        const next = (previewPathIndex + direction + count) % count;
         set({ previewPathIndex: next });
       },
 
@@ -675,6 +679,7 @@ export const useGameStore = create<GameState>()(
           selectedEndpoint: null,
           phase: "lobby" as GamePhase,
           creatorPlayerId: null,
+          race: null,
           selectedPois: null,
           poiCandidates: null,
           winnerName: null,

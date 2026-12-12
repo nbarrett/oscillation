@@ -6,15 +6,7 @@ import { carImageForStyle } from "@/stores/car-store"
 import { cn } from "@/lib/cn"
 import { useShallow } from "zustand/react/shallow"
 
-const TOKEN_COLOURS = ["blue", "black", "pink", "yellow", "green"] as const
-
-const TOKEN_HEX: Record<string, string> = {
-  blue: "#2563eb",
-  black: "#374151",
-  pink: "#ec4899",
-  yellow: "#ca8a04",
-  green: "#16a34a",
-}
+import { TOKEN_HEX, TOKEN_COLOURS } from "@/stores/poi-icons"
 
 export default function PlayerPositions() {
   const {

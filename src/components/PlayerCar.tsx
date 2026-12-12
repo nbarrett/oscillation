@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
 import { Marker, Popup } from "react-leaflet"
 import { useGameStore, Player } from "@/stores/game-store"
+import { nearestRoadPosition } from "@/lib/road-data"
 import { carImageForStyle, useCarStore } from "@/stores/car-store"
 import PlayerMoveRoute from "./PlayerMoveRoute"
 import { useShallow } from "zustand/react/shallow"
@@ -84,18 +85,17 @@ interface PlayerCarProps {
   player: Player
 }
 
-const ANIMATION_MS_PER_SEGMENT = 120
 
 export default function PlayerCar({ player }: PlayerCarProps) {
   const markerRef = useRef<L.Marker>(null)
   const currentPlayerName = useGameStore((s) => s.currentPlayerName)
   const localPlayerName = useGameStore((s) => s.localPlayerName)
-  const gameTurnState = useGameStore((s) => s.gameTurnState)
   const { carSize } = useCarStore(useShallow((s) => ({ carSize: s.carSize })))
 
-  const [routeAnim, setRouteAnim] = useState<[number, number][] | null>(null)
   const [animatedPosition, setAnimatedPosition] = useState<[number, number] | null>(null)
-
+  const route = player.completedRoute
+  const roadsReady = useGameStore(s => s.roadDataStatus === "loaded")
+  const parked = roadsReady ? nearestRoadPosition(...player.position) ?? player.position : player.position
   const active = player.name === currentPlayerName
 
   const icon = useMemo(
@@ -113,57 +113,33 @@ export default function PlayerCar({ player }: PlayerCarProps) {
   )
 
   useEffect(() => {
-    if (active && markerRef.current) {
-      markerRef.current.openPopup()
+    if (!route || route.length < 2) return
+    const distances = [0]
+    for (let i = 1; i < route.length; i++) {
+      distances.push(distances[i - 1] + L.latLng(route[i - 1]).distanceTo(route[i]))
     }
-  }, [active, gameTurnState])
-
-  const [animatedRouteSource, setAnimatedRouteSource] = useState(player.completedRoute)
-  if (animatedRouteSource !== player.completedRoute) {
-    setAnimatedRouteSource(player.completedRoute)
-    if (player.completedRoute && player.completedRoute.length >= 2) {
-      setRouteAnim([...player.completedRoute])
-    }
-  }
-
-  useEffect(() => {
-    if (!routeAnim || routeAnim.length < 2) return
-
-    let segmentIndex = 0
-    let timeoutId: ReturnType<typeof setTimeout> | null = null
-    let cancelled = false
-
-    const step = () => {
-      if (cancelled) return
-      setAnimatedPosition(routeAnim[segmentIndex])
-      segmentIndex++
-      if (segmentIndex < routeAnim.length) {
-        timeoutId = setTimeout(step, ANIMATION_MS_PER_SEGMENT)
-      } else {
-        timeoutId = setTimeout(() => {
-          if (cancelled) return
-          setAnimatedPosition(null)
-          setRouteAnim(null)
-          useGameStore.getState().playerRouteReceived(player.name)
-        }, ANIMATION_MS_PER_SEGMENT)
+    const distance = distances[distances.length - 1]
+    const duration = Math.min(1600, 400 + distance * 0.15)
+    const start = performance.now()
+    let index = 1
+    let frame = requestAnimationFrame(advance)
+    function advance(now: number) {
+      const progress = Math.min(1, (now - start) / duration)
+      if (progress === 1 || !route) {
+        setAnimatedPosition(null)
+        useGameStore.getState().playerRouteReceived(player.name)
+        return
       }
+      const travelled = progress * distance
+      while (index < distances.length - 1 && distances[index] < travelled) index++
+      const fraction = (travelled - distances[index - 1]) / Math.max(0.01, distances[index] - distances[index - 1])
+      const [lat, lng] = route[index - 1]
+      const [nextLat, nextLng] = route[index]
+      setAnimatedPosition([lat + (nextLat - lat) * fraction, lng + (nextLng - lng) * fraction])
+      frame = requestAnimationFrame(advance)
     }
-
-    step()
-    return () => {
-      cancelled = true
-      if (timeoutId) clearTimeout(timeoutId)
-    }
-  }, [routeAnim, player.name])
-
-  useEffect(() => {
-    const el = markerRef.current?.getElement() as HTMLElement | null
-    if (!el || !routeAnim) return
-    el.style.transition = `transform ${ANIMATION_MS_PER_SEGMENT}ms linear`
-    return () => {
-      el.style.transition = ""
-    }
-  }, [routeAnim])
+    return () => cancelAnimationFrame(frame)
+  }, [route, player.name])
 
   const isLocalPlayer = localPlayerName === player.name
 
@@ -173,9 +149,10 @@ export default function PlayerCar({ player }: PlayerCarProps) {
 
   return (
     <Marker
-      position={animatedPosition ?? player.position}
+      position={route ? animatedPosition ?? route[0] : parked}
       icon={icon}
-      riseOnHover={false}
+      zIndexOffset={active ? 600 : 100}
+      riseOnHover
       eventHandlers={eventHandlers}
       ref={markerRef}
     >

@@ -1,227 +1,236 @@
-import { describe, it, expect } from "vitest"
-import { readFileSync } from "fs"
-import { resolve } from "path"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { MOTORWAY_DECK, type ObstructionToken } from "@/lib/card-decks"
+import { POI_CATEGORIES, classifyChurch } from "@/lib/poi-categories"
+import { gridKeyToLatLng } from "@/lib/road-data"
+import { addToken, inlandDistances, legalRoutes, postId, takeTokens, type RaceBoard, type Racer } from "@/lib/race"
+import { playTurn, setupRace, transitTargets, turnAction } from "@/server/race-turn"
 
-const BOT_TURN_PLAYER_PATH = resolve(__dirname, "../BotTurnPlayer.tsx")
-const DICE_ROLLER_PATH = resolve(__dirname, "../DiceRoller.tsx")
-const SELECT_GRID_SQUARES_PATH = resolve(__dirname, "../SelectGridSquares.tsx")
-const GAME_STORE_PATH = resolve(__dirname, "../../stores/game-store.ts")
-const GAME_SYNC_PATH = resolve(__dirname, "../GameSync.tsx")
+const key = (n: number) => (510000 + n * 1000) + "-230000"
+const posts = POI_CATEGORIES.map((category, osmId) => {
+  const [lat, lng] = gridKeyToLatLng(key(2 + osmId))
+  return { category, osmId, lat, lng, name: null }
+})
 
-const botCode = readFileSync(BOT_TURN_PLAYER_PATH, "utf-8")
-const humanCode = readFileSync(DICE_ROLLER_PATH, "utf-8")
-const gridSquaresCode = readFileSync(SELECT_GRID_SQUARES_PATH, "utf-8")
-const gameStoreCode = readFileSync(GAME_STORE_PATH, "utf-8")
-const gameSyncCode = readFileSync(GAME_SYNC_PATH, "utf-8")
+function board(): RaceBoard {
+  const nodes = Array.from({ length: 13 }, (_, i) => ({
+    key: key(i), exit: null, links: [i - 1, i + 1].filter(n => n >= 0 && n < 13),
+  }))
+  return {
+    nodes, start: 0, finish: 7, perimeter: [key(8), key(10), key(11)],
+    crossings: { blue: [key(9)], yellow: [key(3)], green: [] },
+    railway: { nodes: [], stops: {} }, motorway: { nodes: [], stops: {} },
+  }
+}
 
-describe("Bot Rule Compliance - Deck Card Triggers", () => {
-  it("human player checks isOnBoardEdge trigger via SelectGridSquares", () => {
-    expect(gridSquaresCode).toContain("firstPathTrigger")
+function racer(id: string, stack: string[] = []): Racer {
+  return { id, name: id, stack, node: 0, missed: 0, redeem: [], noReturn: null, station: null }
+}
+
+function fixture(name = "Riley") {
+  const { race } = setupRace(board(), { chance: false, travel: true, leapfrog: false }, [name])
+  const players = [racer(name), racer("Alex")]
+  race.racers = Object.fromEntries(players.map(p => [p.id, p]))
+  const stock = Object.fromEntries(posts.map(p => [postId(p), 2]))
+  const obstructions: ObstructionToken[] = []
+  const session = {
+    selectedPois: posts, tokenInventory: stock, currentTurn: 0, activityLog: [], obstructions,
+    dice1: null, dice2: null,
+    players: players.map(p => ({ id: p.id, name: p.name, tokens: {}, missedTurns: 0, iconType: "FERRARI_RED" })),
+  } as unknown as Parameters<typeof playTurn>[0]
+  function move(path: number[]) {
+    session.dice1 = 3
+    session.dice2 = 4
+    race.paths = [path]
+    race.view.remaining = 7
+    return playTurn(session, race, { kind: "move", index: 0 })
+  }
+  return { race, session, stock, obstructions, player: players[0], rival: players[1], move }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
+  it("requires a roll and rejects a client-supplied path index", () => {
+    const { session, race } = fixture(name)
+    expect(() => playTurn(session, race, { kind: "move", index: 0 })).toThrow()
+    session.dice1 = 2
+    session.dice2 = 4
+    expect(() => playTurn(session, race, { kind: "roll" })).toThrow()
+    expect(() => playTurn(session, race, { kind: "move", index: 8 })).toThrow()
   })
 
-  it("bot player checks isOnBoardEdge trigger", () => {
-    expect(botCode).toContain("firstPathTrigger")
+  it("awards all five different tokens before testing the finish and records the drive", () => {
+    const { move, stock, race } = fixture(name)
+    const result = move([1, 2, 3, 4, 5, 6, 7])
+    expect(result.result.winner).toBe(true)
+    expect(result.players[0].data.visitedPois).toEqual(posts.map(postId))
+    expect(Object.values(stock)).toEqual([1, 1, 1, 1, 1])
+    expect(result.data.phase).toBe("ended")
+    expect(race.view.drive).toEqual({ start: key(0), player: name, car: "FERRARI_RED", path: [1, 2, 3, 4, 5, 6, 7].map(key) })
   })
 
-  it("human player checks isOnMotorwayOrRailway trigger via SelectGridSquares", () => {
-    expect(gridSquaresCode).toContain("firstPathTrigger")
+  it("does not collect adjacent posts, duplicates or depleted tokens", () => {
+    const { move, player, stock } = fixture(name)
+    player.stack = [postId(posts[0])]
+    stock[postId(posts[1])] = 0
+    const { result } = move([1, 2, 3])
+    expect(result.collected).toEqual([])
+    expect(result.winner).toBe(false)
+    expect(stock[postId(posts[0])]).toBe(2)
   })
 
-  it("bot player checks isOnMotorwayOrRailway trigger", () => {
-    expect(botCode).toContain("firstPathTrigger")
+  it("does not win at the finish with a missing colour", () => {
+    const { move, stock } = fixture(name)
+    stock[postId(posts[2])] = 0
+    expect(move([1, 2, 3, 4, 5, 6, 7]).result.winner).toBe(false)
   })
 
-  it("both import deck trigger functions", () => {
-    expect(gridSquaresCode).toContain("deck-triggers")
-    expect(botCode).toContain("deck-triggers")
+  it("consumes one missed turn without rolling", () => {
+    const { session, race, player } = fixture(name)
+    player.missed = 2
+    const { data } = playTurn(session, race, { kind: "roll" })
+    expect([data.dice1, data.currentTurn, player.missed]).toEqual([null, 1, 1])
+  })
+
+  it.each([1, 2, 3, 4])("offers legal unused blocks on double %i", face => {
+    const { session, race } = fixture(name)
+    vi.spyOn(Math, "random").mockReturnValue((face - 0.5) / 6)
+    playTurn(session, race, { kind: "roll" })
+    expect(race.view.blocks).toEqual([{ color: "blue", gridKey: key(9), placedByPlayerId: name }])
+    expect(race.view.routes).toEqual([])
+  })
+
+  it.each([5, 6])("offers an existing block for removal on double %i", face => {
+    const { session, race, obstructions } = fixture(name)
+    obstructions.push({ color: "yellow", gridKey: key(9), placedByPlayerId: "Alex" })
+    vi.spyOn(Math, "random").mockReturnValue((face - 0.5) / 6)
+    playTurn(session, race, { kind: "roll" })
+    expect(race.view.blocks).toEqual(obstructions)
+    expect(race.view.bonus).toEqual([])
+  })
+
+  it("counts all four dice when removal is impossible", () => {
+    const { session, race } = fixture(name)
+    vi.spyOn(Math, "random").mockReturnValueOnce(0.99).mockReturnValueOnce(0.99).mockReturnValueOnce(0).mockReturnValueOnce(0.2)
+    playTurn(session, race, { kind: "roll" })
+    expect(race.view.bonus).toEqual([1, 2])
+    expect(race.view.remaining).toBe(15)
+  })
+
+  it("relocates at the edge and spends the rest of the roll inland", () => {
+    const { move, race, player } = fixture(name)
+    race.board.nodes[8].exit = "A"
+    race.board.nodes[10].exit = "B"
+    race.decks.edge = ["edge-B-1st-clockwise"]
+    player.node = 7
+    const { result } = move([8])
+    expect(result.cards[0]?.deck).toBe("edge")
+    expect(player.node).toBe(10)
+    expect(race.view.remaining).toBe(6)
+    expect(race.view.routes.length).toBeGreaterThan(0)
+  })
+
+  it("draws a station card only when the drive ends at a station", () => {
+    const { move, race } = fixture(name)
+    race.board.railway = { nodes: board().nodes, stops: { 1: key(1), 9: key(9) } }
+    race.decks.motorway = ["mw-E-1st-railway"]
+    move([1])
+    expect(race.view.rides).toEqual([key(9)])
+    expect(race.view.drawn?.deck).toBe("motorway")
+  })
+
+  it.each([
+    ["chance-engine-overheated", 1, 1, 3],
+    ["chance-car-crash", 1, 0, 0],
+    ["chance-by-pass", 0, 0, 3],
+  ] as const)("resolves %s only for the collecting driver", (card, turn, missed, destination) => {
+    const { move, race, player, rival } = fixture(name)
+    race.options.chance = true
+    race.decks.chance = [card]
+    const { data, result } = move([1, 2, 3])
+    expect(result.cards.map(c => c.id)).toEqual([card])
+    expect([data.currentTurn, player.missed, player.node, rival.missed]).toEqual([turn, missed, destination, 0])
+  })
+
+  it("does not take a rival’s token unless leapfrogging is enabled", () => {
+    const { move, rival } = fixture(name)
+    rival.stack = ["blue"]
+    rival.node = 1
+    move([1, 2, 3])
+    expect(rival.stack).toEqual(["blue"])
   })
 })
 
-describe("Bot Rule Compliance - Card Drawing", () => {
-  it("human player uses queueDraw to queue deck draws", () => {
-    expect(humanCode).toContain("queueDraw")
+describe("grid, travel and inventory rules", () => {
+  const route = (from: number, steps: number, occupied: string[] = [], blocked: string[] = [], back: string | null = null) =>
+    legalRoutes(board(), from, steps, [], [], new Set(occupied), new Set(blocked), back)
+
+  it("counts an occupied square when passing but never stops there", () => {
+    expect(route(0, 3, [key(2)])).toEqual([[1, 2, 3]])
+    expect(route(0, 2, [key(2)])).toEqual([[1]])
   })
 
-  it("bot player uses queueDraw to queue deck draws", () => {
-    expect(botCode).toContain("queueDraw")
+  it("stops before an obstruction and respects the edge retracing restriction", () => {
+    expect(route(0, 3, [], [key(2)])).toEqual([[1]])
+    expect(route(0, 3, [], [], key(1))).toEqual([])
   })
 
-  it("human player uses processNextDraw to draw cards", () => {
-    expect(humanCode).toContain("processNextDraw")
+  it("allows a reversal at the end of a cul-de-sac", () => {
+    expect(route(10, 4)).toContainEqual([11, 12, 11, 10])
+    expect(route(10, 2)).not.toContainEqual([11, 10])
   })
 
-  it("bot player uses processNextDraw to draw cards", () => {
-    expect(botCode).toContain("processNextDraw")
-  })
-})
-
-describe("Bot Rule Compliance - Chance Card Effects", () => {
-  it("human player handles extra throw from chance cards", () => {
-    expect(humanCode).toContain("extraThrow")
-    expect(humanCode).toContain("shouldGrantExtraThrow")
-    expect(humanCode).toContain("getState().extraThrow")
+  it("collects a post on a hairpin that loops back through the square it came from", () => {
+    const track = board()
+    track.nodes[4].key = key(2)
+    const [post] = posts.map(p => ({ ...p, lat: gridKeyToLatLng(key(3))[0], lng: gridKeyToLatLng(key(3))[1] }))
+    const routes = legalRoutes(track, 1, 4, [post], [], new Set(), new Set(), null)
+    expect(routes).toContainEqual([2, 3, 4, 5])
   })
 
-  it("bot player handles extra throw from chance cards", () => {
-    expect(botCode).toContain("extraThrow")
+  it("does not count squares behind a board exit as reachable", () => {
+    const { nodes } = board()
+    nodes[4].exit = "A"
+    expect([...inlandDistances(nodes, [0]).keys()]).toEqual([0, 1, 2, 3, 4])
   })
 
-  it("human player applies chance effects via applyChanceEffectMutation", () => {
-    expect(humanCode).toContain("applyChanceEffectMutation")
+  it("counts a railway edge and reverses for the next station", () => {
+    const line = { nodes: board().nodes, stops: { 1: key(1), 3: key(3) } }
+    line.nodes[4].exit = "A"
+    const card = MOTORWAY_DECK.find(c => c.id === "mw-E-3rd-railway")!
+    expect(transitTargets(line, key(1), card)).toEqual([line.nodes[3]])
   })
 
-  it("bot player applies chance effects via applyChanceEffectMutation", () => {
-    expect(botCode).toContain("applyChanceEffectMutation")
+  it("takes the top token and allows two to be reclaimed", () => {
+    const first = racer("one", ["a", "b"])
+    const second = racer("two", ["c", "d"])
+    expect(takeTokens(first, second, {})).toBe(1)
+    expect(first.stack).toEqual(["a", "b", "d"])
+    expect(takeTokens(second, first, {})).toBe(2)
+    expect(second.stack).toEqual(["c", "d", "b"])
   })
 
-  it("bot player handles miss_turn effect", () => {
-    expect(botCode).toContain("miss_turn")
+  it("returns the duplicate when a fifth token arrives from a post", () => {
+    const stock = { a: 0 }
+    const player = racer("one", ["a", "a", "b", "c"])
+    addToken(player, "d", stock)
+    expect(player.stack).toEqual(["a", "b", "c", "d"])
+    expect(stock.a).toBe(1)
   })
 
-  it("bot player handles return_to_start effect", () => {
-    expect(botCode).toContain("return_to_start")
+  it("penalises a passed car with no tokens", () => {
+    const rival = racer("two")
+    takeTokens(racer("one"), rival, {})
+    expect(rival.missed).toBe(1)
   })
 
-  it("bot player handles place_obstruction effect", () => {
-    expect(botCode).toContain("place_obstruction")
-    expect(botCode).toContain("placeObstructionMutation")
+  it("does not guess church architecture from element numbers", () => {
+    expect(classifyChurch({}, 23)).toBeNull()
+    expect(classifyChurch({}, 24)).toBeNull()
+    expect(classifyChurch({ "tower:type": "steeple" }, 23)).toBe("spire")
   })
 
-  it("bot player handles remove_obstruction effect", () => {
-    expect(botCode).toContain("remove_obstruction")
-    expect(botCode).toContain("removeObstructionMutation")
-  })
-})
-
-describe("Bot Rule Compliance - POI Visits", () => {
-  it("human player detects POI visits with detectPoiVisits", () => {
-    expect(humanCode).toContain("detectPoiVisits")
-  })
-
-  it("bot player detects POI visits with detectPoiVisits", () => {
-    expect(botCode).toContain("detectPoiVisits")
-  })
-
-  it("human player draws a chance card on POI visit", () => {
-    expect(humanCode).toContain("requestDeckDraw(\"chance\")")
-  })
-
-  it("bot player draws a chance card on POI visit", () => {
-    expect(botCode).toContain("deckType: \"chance\"")
-    expect(botCode).toContain("processBotCardEffect")
-  })
-})
-
-describe("Bot Rule Compliance - Missed Turns", () => {
-  it("bot player checks for missed turns", () => {
-    expect(botCode).toContain("missedTurns")
-  })
-
-  it("bot player decrements missed turns", () => {
-    expect(botCode).toContain("decrementMissedTurns")
-  })
-
-  it("bot player calls skipMissedTurnMutation", () => {
-    expect(botCode).toContain("skipMissedTurnMutation")
-  })
-
-  it("bot player skips turn when missed turns > 0", () => {
-    expect(botCode).toContain("botMissed > 0")
-  })
-})
-
-describe("Bot Rule Compliance - Obstructions", () => {
-  it("bot player reads obstructions from deck store", () => {
-    expect(botCode).toContain("obstructions")
-  })
-
-  it("bot player builds excluded set from obstructions", () => {
-    expect(botCode).toContain("excluded")
-  })
-
-  it("bot player passes excluded grids to reachableRoadGrids", () => {
-    expect(botCode).toContain("reachableRoadGrids(startGridKey, total, excluded")
-  })
-})
-
-describe("Bot Rule Compliance - Movement Rules", () => {
-  it("bot player uses exact step matching", () => {
-    expect(botCode).toContain("steps === total")
-  })
-
-  it("bot player snaps to nearest road position", () => {
-    expect(botCode).toContain("nearestRoadPosition")
-  })
-
-  it("bot player converts position to grid key", () => {
-    expect(botCode).toContain("latLngToGridKey")
-  })
-})
-
-describe("Turn loop safety", () => {
-  it("confirming a preview path records any edge or motorway trigger", () => {
-    expect(gameStoreCode).toContain("cardTriggerForPath")
-  })
-
-  it("GameSync keeps the local car put during the current player's move", () => {
-    expect(gameSyncCode).toContain("midTurnName")
-  })
-
-  it("card relocation does not pretend a server update is in flight", () => {
-    const relocation = gameStoreCode.slice(
-      gameStoreCode.indexOf("handleCardRelocation"),
-      gameStoreCode.indexOf("setReachableGrids"),
-    )
-    expect(relocation).not.toContain("pendingServerUpdate: true")
-  })
-})
-
-describe("Bot Rule Compliance - Extra Throw", () => {
-  it("bot player checks extraThrow after processing cards", () => {
-    expect(botCode).toContain("extraThrow")
-  })
-
-  it("bot player re-triggers playBotTurn on extra throw", () => {
-    expect(botCode).toContain("playBotTurn(botName)")
-  })
-
-  it("bot player resets its own extra throw after using it", () => {
-    expect(botCode).toContain("extraThrowForBotRef.current = null")
-  })
-
-  it("bot player only takes an extra throw it drew itself", () => {
-    expect(botCode).toContain("extraThrowForBotRef.current === botName")
-    expect(botCode).not.toContain("getState().extraThrow")
-  })
-})
-
-describe("Feature Parity Summary", () => {
-  const humanFeatures = [
-    { name: "isOnBoardEdge", pattern: "firstPathTrigger", source: "gridSquares" },
-    { name: "isOnMotorwayOrRailway", pattern: "firstPathTrigger", source: "gridSquares" },
-    { name: "queueDraw", pattern: "queueDraw", source: "human" },
-    { name: "processNextDraw", pattern: "processNextDraw", source: "human" },
-    { name: "extraThrow", pattern: "extraThrow", source: "human" },
-    { name: "applyChanceEffectMutation", pattern: "applyChanceEffectMutation", source: "human" },
-    { name: "detectPoiVisits", pattern: "detectPoiVisits", source: "human" },
-    { name: "missedTurns", pattern: "missedTurns", source: "human" },
-    { name: "obstructions", pattern: "obstructions", source: "gridSquares" },
-  ]
-
-  it("bot has full feature parity with human player", () => {
-    const humanCodeSources: Record<string, string> = {
-      human: humanCode,
-      gridSquares: gridSquaresCode,
-    }
-
-    const missingFromHuman = humanFeatures
-      .filter(f => !humanCodeSources[f.source]?.includes(f.pattern))
-      .map(f => f.name)
-    expect(missingFromHuman).toEqual([])
-
-    const missingFromBot = humanFeatures
-      .filter(f => !botCode.includes(f.pattern))
-      .map(f => f.name)
-    expect(missingFromBot).toEqual([])
+  it("rejects negative move and ride indices", () => {
+    for (const kind of ["move", "ride"]) expect(turnAction.safeParse({ kind, index: -1 }).success).toBe(false)
   })
 })
