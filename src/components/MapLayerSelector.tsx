@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { useMapStore, MapLayer, MapLayers, MappingProvider } from "@/stores/map-store"
+import { useMapStore, MapLayer, MapLayers, DEFAULT_MAP_LAYER, MappingProvider } from "@/stores/map-store"
 import { log } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import {
@@ -20,8 +20,8 @@ export default function MapLayerSelector() {
 
   useEffect(() => {
     if (!mapLayer) {
-      log.debug("MapLayerSelector:mapLayer:initialised to:", MapLayer.OUTDOOR_3857)
-      setMapLayer(MapLayer.OUTDOOR_3857)
+      log.debug("MapLayerSelector:mapLayer:initialised to:", DEFAULT_MAP_LAYER)
+      setMapLayer(DEFAULT_MAP_LAYER)
     }
   }, [mapLayer, setMapLayer])
 

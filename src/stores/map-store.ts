@@ -217,6 +217,8 @@ export const MapLayers: Record<MapLayer, MapLayerAttributes> = {
   },
 };
 
+export const DEFAULT_MAP_LAYER = MapLayer.LEISURE_27700;
+
 interface MapState {
   accessToken: AccessTokenResponse | null;
   mapLayer: MapLayer;
@@ -233,7 +235,7 @@ export const useMapStore = create<MapState>()(
   persist(
     (set) => ({
       accessToken: null,
-      mapLayer: MapLayer.OUTDOOR_3857,
+      mapLayer: DEFAULT_MAP_LAYER,
       mappingProvider: MappingProvider.OS_MAPS_WMTS,
       customTileSelected: true,
 
@@ -244,6 +246,11 @@ export const useMapStore = create<MapState>()(
     }),
     {
       name: 'oscillation-map',
+      version: 1,
+      migrate: (persisted) => {
+        const saved = persisted as Pick<MapState, "mapLayer" | "mappingProvider">;
+        return saved.mapLayer === MapLayer.OUTDOOR_3857 ? { ...saved, mapLayer: DEFAULT_MAP_LAYER } : saved;
+      },
       partialize: (state) => ({
         mapLayer: state.mapLayer,
         mappingProvider: state.mappingProvider,

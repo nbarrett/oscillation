@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { MapPreviewHeader } from "@/components/ui/map-preview"
 
 export enum AuthTab {
   PLAY = "play",
@@ -65,6 +66,24 @@ function PinInput({ id, name, value, onChange, placeholder, disabled, error }: {
       autoComplete="new-password"
       data-form-type="other"
       className={error ? "border-destructive focus-visible:ring-destructive" : ""}
+    />
+  )
+}
+
+function PlayerNameInput({ id, value, onChange, autoFocus = false }: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  autoFocus?: boolean
+}) {
+  return (
+    <Input
+      id={id}
+      placeholder="Enter your name"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      autoComplete="off"
+      autoFocus={autoFocus}
     />
   )
 }
@@ -453,13 +472,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="player-name">Your Name</Label>
-                <Input
-                  id="player-name"
-                  placeholder="Enter your name"
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  autoFocus
-                />
+                <PlayerNameInput id="player-name" value={playerName} onChange={setPlayerName} autoFocus />
               </div>
               <CarIconSelector />
             </div>
@@ -846,13 +859,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
           <div className="space-y-2">
             <Label htmlFor="player-name">Your Name</Label>
-            <Input
-              id="player-name"
-              placeholder="Enter your name"
-              value={playerName}
-              onChange={(e) => setPlayerName(e.target.value)}
-              autoFocus
-            />
+            <PlayerNameInput id="player-name" value={playerName} onChange={setPlayerName} autoFocus />
           </div>
 
           <div className="space-y-4">
@@ -930,6 +937,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   if (!session) {
     return (
       <div className="w-full max-w-2xl shadow-2xl mx-auto overflow-hidden rounded-2xl border bg-card">
+        <MapPreviewHeader />
         <div className="p-6">
           <Tabs value={authTab === AuthTab.PLAY ? AuthTab.SIGN_IN : authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
             <TabsList className="grid w-full grid-cols-2 mb-4">
@@ -1028,6 +1036,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
   return (
     <div className="w-full max-w-2xl shadow-2xl mx-auto overflow-hidden rounded-2xl border bg-card">
+      <MapPreviewHeader />
       <div className="p-6">
         <Tabs value={authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
           <h2 className="mb-4 text-3xl font-black tracking-[-0.04em]">Ready to race?</h2>
@@ -1035,12 +1044,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
           <TabsContent value={AuthTab.PLAY} className="mt-0 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="play-name">Your Name</Label>
-              <Input
-                id="play-name"
-                placeholder="Enter your name"
-                value={playerName}
-                onChange={(e) => setPlayerName(e.target.value)}
-              />
+              <PlayerNameInput id="play-name" value={playerName} onChange={setPlayerName} />
               {session?.user && (
                 <p className="text-xs text-muted-foreground">Signed in as {session.user.nickname}</p>
               )}
