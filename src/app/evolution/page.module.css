@@ -35,6 +35,7 @@
 }
 
 .page main > section {
+  scroll-margin-top: 20px;
   padding: clamp(56px, 8vw, 120px) var(--gutter);
 }
 
@@ -47,7 +48,7 @@
 
 .hero {
   min-height: min(100dvh, 900px);
-  padding: clamp(22px, 4.5vh, 56px) var(--gutter) clamp(28px, 5vh, 56px);
+  padding: clamp(120px, 24vh, 220px) var(--gutter) clamp(28px, 5vh, 56px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -69,24 +70,7 @@
     linear-gradient(100deg, var(--color-os-purple) 0%, #443d8de6 28%, #443d8d7a 45%, transparent 64%);
 }
 
-.topRow, .tools, .brand, .footerActions, .play { display: flex; align-items: center; }
-.topRow { justify-content: space-between; gap: 16px; }
-.tools { gap: 10px; }
-
-.tools > button {
-  width: 44px;
-  height: 44px;
-  color: white;
-  background: #231e53c7;
-  border: 1px solid #fff6;
-  border-radius: 13px;
-  backdrop-filter: blur(14px);
-}
-
-.tools > button:hover { color: white; background: #231e53; box-shadow: 0 0 0 2px white; }
-
-.brand { gap: 12px; font-size: 20px; font-weight: 800; letter-spacing: -0.025em; }
-.brand img { border-radius: 10px; padding: 2px 4px; background: white; }
+.footerActions, .play { display: flex; align-items: center; }
 
 .intro { max-width: 800px; text-shadow: 0 3px 18px #00173780; }
 .intro h1 {
@@ -132,7 +116,7 @@
   gap: clamp(28px, 6vw, 96px);
   background: var(--surface);
 }
-.journeyIntro { position: sticky; top: 48px; align-self: start; }
+.journeyIntro { position: sticky; top: 112px; align-self: start; }
 .journeyIntro > p { max-width: 26em; margin: 1em 0 2em; font-size: 18px; line-height: 1.6; color: var(--quiet); }
 
 .milestones { --road-width: 168px; }
@@ -282,7 +266,6 @@ li[data-side="right"] > .token, li[data-side="right"] > .finish { left: calc(var
     background: linear-gradient(0deg, #231e53 0%, #231e53e0 34%, transparent 56%),
       linear-gradient(180deg, var(--color-os-purple) 22%, #443d8dd9 40%, transparent 66%);
   }
-  .topRow { flex-wrap: wrap; }
   .milestones { --road-width: 84px; }
   .milestones li { padding-left: calc(var(--road-width) + 16px); }
   .verge { stroke-width: 28px; }
@@ -295,6 +278,7 @@ li[data-side="right"] > .token, li[data-side="right"] > .finish { left: calc(var
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.page) { scroll-behavior: smooth; }
   .intro { animation: enter 650ms ease-out both; }
 }
 

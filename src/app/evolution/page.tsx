@@ -3,8 +3,8 @@ import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, Flag } from "lucide-react"
-import { RepositoryLink, SiteLinks } from "@/components/SiteLinks"
-import { ThemeToggle } from "@/components/ui/theme-toggle"
+import { EvolutionHeader } from "@/components/EvolutionHeader"
+import { RepositoryLink } from "@/components/SiteLinks"
 import {
   ARCHITECTURE, CONTRIBUTORS, HEADLINES, LARGEST_FILES, MAPPING, MILESTONES, MONTHLY_COMMITS, STACK_CHANGES, STATS_DATE, TECHNOLOGY,
 } from "@/lib/evolution-stats"
@@ -84,12 +84,9 @@ function CommitChart() {
 export default function EvolutionPage() {
   return (
     <div className={styles.page}>
-      <header className={styles.hero}>
+      <EvolutionHeader />
+      <div className={styles.hero}>
         <Image src="/oscillation-coast.webp" fill preload alt="" className={styles.heroImage} />
-        <div className={styles.topRow}>
-          <Link href="/" className={styles.brand}><Image src="/favicon.ico" alt="" width={46} height={42} unoptimized /> Oscillation</Link>
-          <div className={styles.tools}><SiteLinks current="evolution" /><ThemeToggle /></div>
-        </div>
         <div className={styles.intro}>
           <h1>Codebase evolution<span>.</span></h1>
           <p>How a handmade 1980s board game became a multiplayer race across real Ordnance Survey maps.</p>
@@ -99,10 +96,10 @@ export default function EvolutionPage() {
             <div key={label}><dt>{label}</dt><dd>{value}</dd><dd>{detail}</dd></div>
           ))}
         </dl>
-      </header>
+      </div>
 
       <main>
-        <section className={styles.kerry}>
+        <section id="kerry" className={styles.kerry}>
           <figure>
             <Image src="/prototype-box.webp" width={1182} height={665} alt="The original Oscillation box, covered in an Ordnance Survey map, with the words exciting, educational, every game is different" />
             <figcaption>The only prototype ever made</figcaption>
@@ -114,7 +111,7 @@ export default function EvolutionPage() {
           </div>
         </section>
 
-        <section className={styles.journey}>
+        <section id="road" className={styles.journey}>
           <div className={styles.journeyIntro}>
             <h2>The road so far</h2>
             <p>The 2026 rebuild was playable within five weeks. It has kept moving ever since.</p>
@@ -144,7 +141,7 @@ export default function EvolutionPage() {
           </ol>
         </section>
 
-        <section className={styles.panel}>
+        <section id="drivers" className={styles.panel}>
           <h2>Who drove, and when</h2>
           <CommitChart />
           <div className={styles.drivers}>
@@ -164,7 +161,7 @@ export default function EvolutionPage() {
           <p className={styles.note}>Line counts leave out package lock files.</p>
         </section>
 
-        <section className={styles.bonnet}>
+        <section id="bonnet" className={styles.bonnet}>
           <div>
             <h2>Under the bonnet</h2>
             <dl className={styles.parts}>
@@ -186,7 +183,7 @@ export default function EvolutionPage() {
           </div>
         </section>
 
-        <section className={styles.panel}>
+        <section id="now" className={styles.panel}>
           <h2>Then and now</h2>
           <table className={styles.changes}>
             <thead><tr><th scope="col">Part</th><th scope="col">2024 prototype</th><th scope="col">2026 game</th></tr></thead>

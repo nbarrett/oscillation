@@ -1,6 +1,14 @@
 export const REPO_URL = "https://github.com/nbarrett/oscillation"
 export const STATS_DATE = "12 December 2026"
 
+export const EVOLUTION_SECTIONS = [
+  { id: "kerry", label: "Kerry’s game" },
+  { id: "road", label: "The road so far" },
+  { id: "drivers", label: "Who drove" },
+  { id: "bonnet", label: "Under the bonnet" },
+  { id: "now", label: "Then and now" },
+]
+
 export const HEADLINES = [
   { value: "18,403", label: "lines of TypeScript", detail: "in 167 source files" },
   { value: "176", label: "commits", detail: "150 since the 2026 rebuild" },
