@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { MapPreviewHeader } from "@/components/ui/map-preview"
 
 export enum AuthTab {
   PLAY = "play",
@@ -434,10 +433,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   if (mode === "create") {
     const preset = AREA_SIZE_PRESETS[areaSize]
     return (
-      <div className="w-full max-w-2xl shadow-xl mx-auto rounded-lg border bg-card">
-        <div className="overflow-hidden rounded-t-lg">
-          <MapPreviewHeader />
-        </div>
+      <div className="w-full max-w-2xl shadow-2xl mx-auto rounded-2xl border bg-card">
         <div className="p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -836,8 +832,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
   if (mode === "join") {
     return (
-      <div className="w-full max-w-2xl shadow-xl mx-auto overflow-hidden rounded-lg border bg-card">
-        <MapPreviewHeader />
+      <div className="w-full max-w-2xl shadow-2xl mx-auto overflow-hidden rounded-2xl border bg-card">
         <div className="p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
@@ -934,8 +929,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
 
   if (!session) {
     return (
-      <div className="w-full max-w-2xl shadow-xl mx-auto overflow-hidden rounded-lg border bg-card">
-        <MapPreviewHeader />
+      <div className="w-full max-w-2xl shadow-2xl mx-auto overflow-hidden rounded-2xl border bg-card">
         <div className="p-6">
           <Tabs value={authTab === AuthTab.PLAY ? AuthTab.SIGN_IN : authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
             <TabsList className="grid w-full grid-cols-2 mb-4">
@@ -1033,16 +1027,10 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   }
 
   return (
-    <div className="w-full max-w-2xl shadow-xl mx-auto overflow-hidden rounded-lg border bg-card">
-      <MapPreviewHeader />
+    <div className="w-full max-w-2xl shadow-2xl mx-auto overflow-hidden rounded-2xl border bg-card">
       <div className="p-6">
         <Tabs value={authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
-          <TabsList className="grid w-full grid-cols-1 mb-4">
-            <TabsTrigger value={AuthTab.PLAY} className="gap-1.5">
-              <Users className="h-3.5 w-3.5" />
-              Play
-            </TabsTrigger>
-          </TabsList>
+          <h2 className="mb-4 text-3xl font-black tracking-[-0.04em]">Ready to race?</h2>
 
           <TabsContent value={AuthTab.PLAY} className="mt-0 space-y-4">
             <div className="space-y-2">

@@ -51,7 +51,7 @@ export default function GameAreaLoading({ areaLabel, players, onCancel }: GameAr
   const seconds = String(elapsed % 60).padStart(2, "0")
 
   return (
-    <div className="flex-1 flex items-center justify-center py-8 px-4">
+    <div className="setup-stage">
       <style>{`
         @keyframes gal-sweep { to { transform: translate(-50%, -50%) rotate(360deg); } }
         @keyframes gal-pop {

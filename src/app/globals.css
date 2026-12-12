@@ -127,20 +127,12 @@
   border-radius: var(--radius);
 }
 
-.custom-popup .leaflet-popup-content-wrapper {
-  @apply bg-primary/95 text-primary-foreground rounded-xl shadow-2xl border-0;
+img[src*="porsche-yellow.png"] {
+  object-view-box: inset(27% 22% 16% 22%);
 }
 
-.custom-popup .leaflet-popup-content {
-  @apply m-3 text-sm font-bold text-center whitespace-nowrap;
-}
-
-.custom-popup .leaflet-popup-tip {
-  @apply hidden;
-}
-
-.custom-popup .leaflet-popup-close-button {
-  @apply hidden;
+img[src*="tesla-white.png"] {
+  object-view-box: inset(8% 12% 0 12%);
 }
 
 .leaflet-tooltip.poi-tooltip {
@@ -312,7 +304,72 @@
 }
 
 .game-setup {
-  background-image: radial-gradient(ellipse at top, hsl(var(--primary) / 0.14), transparent 65%), repeating-radial-gradient(ellipse at 110% 120%, transparent 0 26px, hsl(var(--primary) / 0.05) 27px 28px);
+  position: relative;
+  isolation: isolate;
+  background: var(--color-os-purple);
+}
+
+.setup-scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+
+.setup-scene img {
+  object-fit: cover;
+  object-position: 45% 54%;
+  animation: setup-drift 45s ease-in-out infinite alternate;
+}
+
+.setup-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #00152bd9, transparent 16%),
+    linear-gradient(100deg, var(--color-os-purple) 0%, #443d8de6 22%, #443d8d7a 38%, transparent 56%);
+}
+
+.dark .setup-scene::after {
+  background: linear-gradient(0deg, #00152be6, transparent 22%),
+    linear-gradient(100deg, #231e53 0%, #231e53e6 22%, #231e53a6 40%, #0b0a1f70 60%);
+}
+
+.setup-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  color: white;
+  background: #373178d9;
+  border-bottom: 1px solid #fff3;
+  backdrop-filter: blur(16px);
+}
+
+.setup-bar button:hover, .setup-bar button[data-state="open"] {
+  color: white;
+  background: #fff3;
+}
+
+.setup-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding-block: 32px;
+}
+
+.setup-credits { text-shadow: 0 1px 5px #00162f; }
+
+@keyframes setup-drift {
+  to { transform: scale(1.06); }
+}
+
+@media (min-width: 1024px) {
+  .setup-stage { justify-content: flex-start; padding-left: calc(6vw - 1rem); }
+}
+
+@media (max-aspect-ratio: 6/5) {
+  .setup-scene img { object-position: 78% center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -352,7 +409,6 @@
 .game-bar .text-muted-foreground { color: #b5cde6; }
 .game-bar .bg-card { color: hsl(var(--foreground)); }
 .game-map .leaflet-container { border-radius: 0; }
-.game-map .leaflet-control-zoom { border: 0; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 9px #06234240; }
 .game-map .leaflet-control-attribution { font-size: 9px; }
 .game-map .leaflet-control-scale { margin-bottom: 20px; }
 .game-map .leaflet-marker-icon.selected-poi-icon > div {
@@ -400,7 +456,6 @@
 }
 
 .turn-panel:has(.turn-dice) { width: 364px; }
-.turn-panel:has(> [hidden]) { width: 205px; }
 .turn-heading, .turn-grip {
   display: flex;
   align-items: center;
@@ -449,9 +504,7 @@
   .game-bar { padding-inline: 6px; gap: 3px; }
   .game-map .leaflet-marker-icon.selected-poi-icon > div { scale: 0.65; }
   .game-map .car-3d-container { scale: 0.78; }
-  .game-map .leaflet-control-zoom { display: none; }
   .game-map .leaflet-control-scale { margin-bottom: 28px; }
-  .game-map .leaflet-control-zoom + * { margin-left: 0; }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
@@ -502,4 +555,17 @@
 .game-map .landing-badge:hover, .game-map .landing-badge:focus-visible {
   outline: 4px solid var(--color-os-orange);
   outline-offset: 3px;
+}
+
+.turn-panel:has(.turn-recap) { width: 310px; }
+.turn-panel:has(> [hidden]) { width: 205px; }
+.turn-recap {
+  margin: 0 16px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
 }

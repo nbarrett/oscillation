@@ -61,7 +61,7 @@ export default function GameLobby() {
 
   if (startGameMutation.isError) {
     return (
-      <div className="flex-1 flex items-center justify-center py-8">
+      <div className="setup-stage">
         <Card className="w-full max-w-md">
           <CardContent className="p-6 space-y-6">
             <div className="text-center space-y-4">
@@ -98,7 +98,7 @@ export default function GameLobby() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center py-8">
+    <div className="setup-stage">
       <Card className="w-full max-w-md">
         <CardContent className="p-6 space-y-6">
           <div className="text-center space-y-2">
