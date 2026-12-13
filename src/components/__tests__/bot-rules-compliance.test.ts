@@ -3,7 +3,7 @@ import { MOTORWAY_DECK, type ObstructionToken } from "@/lib/card-decks"
 import { POI_CATEGORIES, classifyChurch } from "@/lib/poi-categories"
 import { gridKeyToLatLng } from "@/lib/road-data"
 import { addToken, inlandDistances, legalRoutes, rankedRoutes, postId, takeTokens, type RaceBoard, type Racer } from "@/lib/race"
-import { playTurn, setupRace, transitTargets, turnAction } from "@/server/race-turn"
+import { playTurn, setupRace, transitTargets, turnAction } from "@/server/game-turn"
 
 const key = (n: number) => (510000 + n * 1000) + "-230000"
 const posts = POI_CATEGORIES.map((category, osmId) => {

@@ -1039,7 +1039,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
       <MapPreviewHeader />
       <div className="p-6">
         <Tabs value={authTab} onValueChange={(v) => setAuthTab(v as AuthTab)}>
-          <h2 className="mb-4 text-3xl font-black tracking-[-0.04em]">Ready to race?</h2>
+          <h2 className="mb-4 text-3xl font-black tracking-[-0.04em]">Ready to play?</h2>
 
           <TabsContent value={AuthTab.PLAY} className="mt-0 space-y-4">
             <div className="space-y-2">

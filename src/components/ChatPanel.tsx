@@ -15,7 +15,7 @@ import { emojify, searchEmoji } from "@/lib/emoji"
 import { log, pluraliseWithCount } from "@/lib/utils"
 import styles from "./ChatPanel.module.css"
 
-const quickEmoji = ["wave", "smile", "joy", "thumbsup", "clap", "heart", "thinking", "tada", "racing_car", "dice", "checkered_flag", "trophy"]
+const quickEmoji = ["wave", "smile", "joy", "thumbsup", "clap", "heart", "thinking", "tada", "red_car", "dice", "map", "trophy"]
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })

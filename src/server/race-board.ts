@@ -132,7 +132,7 @@ async function prepareBoard(lat: number, lng: number, size: AreaSize) {
       const cost = (i: number) => Math.abs((connected.get(i) ?? 0) - 5) - (toJunction.get(i) ?? 0)
       return cost(a) - cost(b)
     })[0]
-  if (finish == null) throw new Error("No connected finishing straight in this area.")
+  if (finish == null) throw new Error("No suitable Finishing Point in this area.")
   const exits = new Set(nodes.filter(n => n.exit).map(n => n.key))
   const excluded = new Set([nodes[start].key, nodes[finish].key, ...exits])
   const possible = new Set(interior.filter(i => inland.has(i) && nodes[i].links.length > 1).map(i => nodes[i].key))

@@ -327,10 +327,10 @@ export default function GamePage() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-2xl">
                 <Trophy className="h-7 w-7 text-yellow-500" />
-                Finish line
+                Finishing Point
               </DialogTitle>
               <DialogDescription>
-                The race is over.
+                The game is over.
               </DialogDescription>
             </DialogHeader>
             <div className="text-center space-y-4 py-4">
@@ -347,7 +347,7 @@ export default function GamePage() {
                   </div>
               </div>
               <p className="text-sm text-muted-foreground">
-                Five different tokens and first across the finish line.
+                First to the Finishing Point with five different tokens.
               </p>
             </div>
             {lastDrive && <Button variant="outline" onClick={() => setReplay(lastDrive)}><Clapperboard />3D replay</Button>}

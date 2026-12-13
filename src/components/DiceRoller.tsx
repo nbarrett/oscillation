@@ -31,7 +31,7 @@ export default function DiceRoller() {
     },
     onSettled: () => utils.game.state.invalidate(),
   })
-  if (!race) return <MovementOverlay status="Older session" detail={null} onCycle={null}><div className="turn-hint">Leave via the game menu to start a new race.</div></MovementOverlay>
+  if (!race) return <MovementOverlay status="Older session" detail={null} onCycle={null}><div className="turn-hint">Leave via the game menu to start a new game.</div></MovementOverlay>
   const myTurn = turn === me
   const rolling = play.isPending && play.variables?.action.kind === "roll"
   const count = race.blocks.length || race.rides.length || race.routes.length

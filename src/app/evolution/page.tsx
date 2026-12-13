@@ -14,7 +14,7 @@ import styles from "./page.module.css"
 
 export const metadata: Metadata = {
   title: "Codebase evolution | Oscillation",
-  description: "How Kerry Barrett’s 1980s board game became a multiplayer race across real Ordnance Survey maps",
+  description: "How Kerry Barrett’s 1980s board game became a multiplayer game on real Ordnance Survey maps",
 }
 
 const TOKENS = Object.values(TOKEN_HEX)
@@ -90,7 +90,7 @@ export default function EvolutionPage() {
         <Image src="/oscillation-coast.webp" fill preload alt="" className={styles.heroImage} />
         <div className={styles.intro}>
           <h1>Codebase evolution<span>.</span></h1>
-          <p>How a handmade 1980s board game became a multiplayer race across real Ordnance Survey maps.</p>
+          <p>How a handmade 1980s board game became a multiplayer game on real Ordnance Survey maps.</p>
         </div>
         <dl className={styles.headlines}>
           {HEADLINES.map(({ value, label, detail }) => (

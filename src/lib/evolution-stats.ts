@@ -47,11 +47,11 @@ export const MILESTONES = [
   { date: "3 to 16 February 2026", title: "Cars take to the grid", text: "Six-figure grid references, movement along A and B roads, a bounded game area and Kerry’s five types of staging post.", commits: 17 },
   { date: "17 to 22 February 2026", title: "A game from start to finish", text: "Lobby, picking, playing and ended phases, with a way to win.", commits: 15 },
   { date: "24 to 26 February 2026", title: "Kerry’s cards go digital", text: "Three card decks from the original game, triggered as you drive, and smarter bots with objective arrows.", commits: 13 },
-  { date: "3 to 9 March 2026", title: "Bots, chat and route previews", text: "Choose how many bots to race, see your route before you commit, join late and chat with emoji and pictures.", commits: 23 },
+  { date: "3 to 9 March 2026", title: "Bots, chat and route previews", text: "Choose how many bots to play against, see your route before you commit, join late and chat with emoji and pictures.", commits: 23 },
   { date: "12 March to 5 May 2026", title: "Boundaries and staging posts", text: "A card browser, firm edges to the board, random staging posts and a scale bar.", commits: 21 },
   { date: "15 to 16 August 2026", title: "B roads and the chance deck", text: "The physical chance deck, a movement panel for phones and faster pathfinding.", commits: 8 },
   { date: "28 to 30 November 2026", title: "Next 16 and a proper mobile game", text: "Major upgrades throughout, routes that follow OS road data, and separate mobile views for the map, places, players and settings.", commits: 21 },
-  { date: "1 to 12 December 2026", title: "The server takes the wheel", text: "Turns now run on the server, four starting boards come tested, and races can be replayed in 3D.", commits: 5 },
+  { date: "1 to 12 December 2026", title: "The server takes the wheel", text: "Turns now run on the server, four starting boards come tested, and moves can be replayed in 3D.", commits: 5 },
 ]
 
 export const LARGEST_FILES = [
@@ -62,7 +62,7 @@ export const LARGEST_FILES = [
   { name: "admin/page.tsx", lines: 478 },
   { name: "os-roads.ts", lines: 462 },
   { name: "page.tsx", lines: 425 },
-  { name: "race-turn.ts", lines: 367 },
+  { name: "game-turn.ts", lines: 367 },
   { name: "ChatPanel.tsx", lines: 366 },
   { name: "SplashMap.tsx", lines: 340 },
 ]

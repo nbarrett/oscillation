@@ -8,7 +8,7 @@ import { gridKeyToLatLng, snapToGridCenter } from "@/lib/road-data"
 import { raceBoard, choosePosts, nextPostChoices } from "@/server/race-board"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
 import { type ObstructionToken } from "@/lib/card-decks"
-import { playTurn, setupRace, turnAction, type Race } from "@/server/race-turn"
+import { playTurn, setupRace, turnAction, type Race } from "@/server/game-turn"
 import { type Post, type RuleOptions, postKey, postId } from "@/lib/race"
 import { log } from "@/lib/utils"
 

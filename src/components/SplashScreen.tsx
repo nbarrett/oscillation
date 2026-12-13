@@ -25,7 +25,7 @@ export function HowToPlay({ compact = false }: { compact?: boolean }) {
       <DialogContent className="max-h-[90dvh] w-[94vw] max-w-xl overflow-y-auto rounded-2xl bg-card">
         <DialogHeader>
           <DialogTitle className="text-2xl font-black">How to play</DialogTitle>
-          <DialogDescription>Collect all five colours, then race to the red finish flag.</DialogDescription>
+          <DialogDescription>Collect all five colours, then move to the Finishing Point, marked with a red flag.</DialogDescription>
         </DialogHeader>
         <MapExample />
         <div className="grid grid-cols-5 gap-1 text-center text-xs">
@@ -61,7 +61,7 @@ export default function SplashScreen({ onStart }: { onStart: () => void }) {
         </div>
         <section className={styles.intro}>
           <h1>Oscillation<span>.</span></h1>
-          <p>Race across real Ordnance Survey maps. Collect five tokens and beat your rivals to the finish.</p>
+          <p>Move across real Ordnance Survey maps on A and B roads. Collect five different tokens and be first to the Finishing Point.</p>
           <div className={styles.actions}>
             <Button className={styles.start} onClick={onStart}>
               <Flag size={20} fill="currentColor" /> Start game <ArrowRight className="ml-2" size={21} />
