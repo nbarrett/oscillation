@@ -264,6 +264,11 @@ export default function GamePage() {
           <GameLobby />
         ) : (phase === "picking" || phase === "playing") ? (
           <>
+            {phase === "picking" && (
+              <div className="game-tray">
+                <PoiPicker variant="strip" onSelect={() => showMobileView("inventory")} />
+              </div>
+            )}
             <div className="flex min-h-0 flex-1">
               <div className="game-map relative min-w-0 flex-1">
                 <MapWithCars />
@@ -271,11 +276,6 @@ export default function GamePage() {
                 {phase === "playing" && <ChatPanel />}
               </div>
             </div>
-            {phase === "picking" && (
-              <div className="game-tray">
-                <PoiPicker variant="strip" onSelect={() => showMobileView("inventory")} />
-              </div>
-            )}
             <Dialog open={mobileView !== "map"} onOpenChange={open => { if (!open) showMobileView("map") }}>
               <DialogContent className="flex max-h-[92dvh] w-[min(94vw,840px)] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-card p-0 sm:rounded-[24px] [&>button]:rounded-full [&>button]:bg-muted [&>button]:p-2">
                 <DialogHeader className="space-y-0 border-b px-5 py-4 text-left sm:px-6">

@@ -437,10 +437,10 @@ img[src*="tesla-white.png"] {
 .game-tray {
   position: relative;
   flex: none;
-  padding: 6px max(5px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
+  padding: 6px max(5px, env(safe-area-inset-right)) 6px max(5px, env(safe-area-inset-left));
   background: hsl(var(--card));
-  box-shadow: 0 -3px 18px #03234522;
-  z-index: 1100;
+  box-shadow: 0 3px 18px #03234522;
+  z-index: 1090;
 }
 
 .turn-panel {
@@ -477,6 +477,7 @@ img[src*="tesla-white.png"] {
 }
 .turn-grip:active { cursor: grabbing; }
 .turn-controls { justify-content: center; padding: 3px 17px 17px; gap: 16px; }
+.game-tray .turn-controls { padding: 2px 12px; }
 .turn-controls button { flex-shrink: 0; }
 .turn-controls button[aria-label] { width: 44px; height: 44px; }
 .turn-controls > button { height: 46px; font-size: 15px; }
@@ -512,6 +513,7 @@ img[src*="tesla-white.png"] {
   .turn-controls { padding: 0 14px 12px; gap: 14px; }
   .turn-heading { padding-block: 4px; }
   .game-tray { padding-block: 3px; }
+  .game-tray .turn-controls { justify-content: flex-start; }
 }
 
 .game-map .landing-square {
