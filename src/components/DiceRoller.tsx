@@ -1,19 +1,16 @@
 "use client"
 
-import { useState } from "react"
 import { Dices, ChevronLeft, ChevronRight, ArrowRight, Loader2, MapPin } from "lucide-react"
 import { useGameStore } from "@/stores/game-store"
 import { useDeckStore } from "@/stores/deck-store"
 import { trpc } from "@/lib/trpc/client"
-import { type GameCard, obstructionType } from "@/lib/card-decks"
-import { CATEGORY_TO_COLOUR } from "@/lib/poi-categories"
+import { obstructionType } from "@/lib/card-decks"
 import { pluraliseWithCount } from "@/lib/utils"
-import { postId } from "@/lib/race"
 import { Button } from "@/components/ui/button"
 import { DiceDisplay } from "@/components/ui/dice"
 import MovementOverlay from "./MovementOverlay"
 import CardDrawDialog from "./CardDrawDialog"
-import TokenCollectedDialog, { type TokenCollection } from "./TokenCollectedDialog"
+import TokenCollectedDialog from "./TokenCollectedDialog"
 
 export default function DiceRoller() {
   const turn = useGameStore(s => s.currentPlayerName)
@@ -24,16 +21,13 @@ export default function DiceRoller() {
   const cycle = useGameStore(s => s.cyclePreviewPath)
   const missed = useDeckStore(s => s.missedTurns[turn ?? ""] ?? 0)
   const moving = useGameStore(s => s.players.find(p => p.completedRoute && p.name !== s.localPlayerName)?.name ?? null)
-  const [tokens, setTokens] = useState<TokenCollection[]>([])
-  const [cards, setCards] = useState<GameCard[]>([])
+  const result = useGameStore(s => s.turnResult)
+  const setTurnResult = useGameStore(s => s.setTurnResult)
   const utils = trpc.useUtils()
   const play = trpc.game.play.useMutation({
     onSuccess: async (data, input) => {
       if (input.action.kind === "roll") await new Promise(resolve => setTimeout(resolve, 420))
-      setCards(data.cards)
-      setTokens(data.collected.map(p => ({
-        poiId: postId(p), poiName: p.name, category: p.category, colour: CATEGORY_TO_COLOUR[p.category],
-      })))
+      if (input.sessionId === useGameStore.getState().sessionId && !data.winner) setTurnResult(data.collected, data.cards)
     },
     onSettled: () => utils.game.state.invalidate(),
   })
@@ -107,9 +101,11 @@ export default function DiceRoller() {
         )}
         {race.drawn && myTurn && <div className="turn-hint">{race.drawn.title} · Choose a highlighted stop</div>}
       </MovementOverlay>
-      {tokens[0] ? <TokenCollectedDialog collection={tokens[0]} onClose={() => setTokens(tokens.slice(1))} /> : cards[0] ? (
-        <CardDrawDialog card={cards[0]} outcome={cards[0].deck === "edge" && race.remaining ? "Continue inland for " + pluraliseWithCount(race.remaining, "square") + "." : null}
-          onClose={() => setCards(cards.slice(1))} />
+      {result?.collected.length ? (
+        <TokenCollectedDialog posts={result.collected} onClose={() => setTurnResult([], result.cards)} />
+      ) : result?.cards[0] ? (
+        <CardDrawDialog card={result.cards[0]} outcome={result.cards[0].deck === "edge" && race.remaining ? "Continue inland for " + pluraliseWithCount(race.remaining, "square") + "." : null}
+          onClose={() => setTurnResult([], result.cards.slice(1))} />
       ) : null}
     </>
   )

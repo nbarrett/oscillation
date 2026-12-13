@@ -3,8 +3,6 @@
 import { useEffect } from "react"
 import { trpc } from "@/lib/trpc/client"
 import { useGameStore } from "@/stores/game-store"
-import { postKey } from "@/lib/race"
-import { POI_CATEGORIES } from "@/lib/poi-categories"
 import { log } from "@/lib/utils"
 
 export default function BotTurnPlayer() {
@@ -13,6 +11,7 @@ export default function BotTurnPlayer() {
   const turn = useGameStore(s => s.currentPlayerName)
   const phase = useGameStore(s => s.phase)
   const picked = useGameStore(s => s.selectedPois?.length ?? 0)
+  const readingResult = useGameStore(s => !!s.turnResult && s.players.every(p => p.name === s.localPlayerName || p.name.startsWith("Bot ")))
   const utils = trpc.useUtils()
   const { mutate: play, isPending } = trpc.game.play.useMutation({
     onSettled: () => utils.game.state.invalidate(),
@@ -23,14 +22,12 @@ export default function BotTurnPlayer() {
   })
 
   useEffect(() => {
-    if (!race || picking || isPending) return
+    if (!race || picking || isPending || readingResult) return
     const timer = window.setTimeout(() => {
-      const { players, playerId, sessionId, creatorPlayerId, diceValues, pickingPlayerIndex, selectedPois, poiCandidates } = useGameStore.getState()
+      const { players, playerId, sessionId, creatorPlayerId, diceValues, pickingPlayerIndex, poiCandidates } = useGameStore.getState()
       if (!playerId || !sessionId || creatorPlayerId !== playerId) return
       if (phase === "picking" && players[pickingPlayerIndex]?.name.startsWith("Bot ")) {
-        const taken = new Set(selectedPois?.map(postKey))
-        const choices = (poiCandidates ?? []).filter(p => p.category === POI_CATEGORIES[picked] && !taken.has(postKey(p)))
-        const post = choices[Math.floor(Math.random() * choices.length)]
+        const post = poiCandidates?.[Math.floor(Math.random() * poiCandidates.length)]
         if (post) pick({ sessionId, playerId, osmId: post.osmId, category: post.category })
       }
       if (phase !== "playing" || !turn?.startsWith("Bot ")) return
@@ -41,7 +38,7 @@ export default function BotTurnPlayer() {
       play({ sessionId, playerId, botName: turn, revision: race.revision, action })
     }, botDelay)
     return () => window.clearTimeout(timer)
-  }, [race, turn, phase, botDelay, picked, isPending, picking, play, pick])
+  }, [race, turn, phase, botDelay, readingResult, picked, isPending, picking, play, pick])
 
   return null
 }

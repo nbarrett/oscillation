@@ -14,9 +14,9 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      <div className="@container space-y-2">
         <Label>Preferred car</Label>
-        <div className="grid grid-cols-4 gap-2 min-[375px]:grid-cols-5">
+        <div className="grid grid-cols-3 gap-1.5 @min-[380px]:grid-cols-7 @min-[480px]:gap-2">
           {CAR_ICON_OPTIONS.map((option) => {
             const isTaken = takenSet.has(option.style)
             return (
@@ -28,7 +28,7 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
                     onClick={() => setPreferredCar(option.style)}
                     disabled={isTaken}
                     className={cn(
-                      "flex items-center justify-center w-full h-12 sm:h-14 rounded-xl border-2 transition-colors overflow-hidden p-1",
+                      "flex items-center justify-center w-full h-11 @min-[480px]:h-14 rounded-xl border-2 transition-colors overflow-hidden p-1",
                       isTaken
                         ? "border-muted bg-muted opacity-30 cursor-not-allowed"
                         : preferredCar === option.style
@@ -63,16 +63,13 @@ export default function CarIconSelector({ takenCars = [] }: { takenCars?: string
             step={10}
             className="flex-1"
           />
-          <div
-            className="flex items-center justify-center shrink-0"
-            style={{ width: "120px", height: "80px" }}
-          >
+          <div className="flex h-16 w-28 shrink-0 items-center justify-center sm:h-20 sm:w-[120px]">
             <Image
               width={carSize}
               height={carSize}
               src={carImageForStyle(preferredCar)}
               alt="Car preview"
-              className="object-contain"
+              className="max-h-full object-contain"
               style={{ width: `${carSize}px`, height: "auto" }}
             />
           </div>

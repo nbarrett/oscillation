@@ -50,7 +50,11 @@ function SettingSwitch({ label, detail, icon: Icon, checked, onChange }: SwitchP
 
 export default function GameSettings() {
   const [section, setSection] = useState<string | null>(null)
-  const focusBack = useCallback((button: HTMLButtonElement | null) => { button?.focus() }, [])
+  const focusBack = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return
+    button.closest("section")?.scrollIntoView({ block: "start" })
+    button.focus({ preventScroll: true })
+  }, [])
   const lastSection = useRef<string | null>(null)
   const routeHints = usePoiSettingsStore(s => s.routeHints)
   const setRouteHints = usePoiSettingsStore(s => s.setRouteHints)
@@ -100,8 +104,8 @@ export default function GameSettings() {
 
   if (current) {
     return (
-      <section aria-label={current.name} className="space-y-4">
-        <div className="sticky -top-4 z-10 flex items-center gap-3 border-b bg-card py-2 sm:-top-6">
+      <section aria-label={current.name} className="scroll-mt-4 space-y-4 sm:scroll-mt-6">
+        <div className="game-settings-heading sticky -top-4 z-10 flex items-center gap-3 border-b bg-card py-2 sm:-top-6">
           <button type="button" aria-label="Back to all settings" ref={focusBack}
             className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary hover:bg-primary/15" onClick={() => setSection(null)}>
             <ArrowLeft size={19} />

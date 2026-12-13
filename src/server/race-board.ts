@@ -155,30 +155,63 @@ async function prepareBoard(lat: number, lng: number, size: AreaSize) {
   return { board, candidates: eligible, validation }
 }
 
-export function choosePosts(candidates: Post[], selected: Post[] = []): Post[] | null {
+function selectionFor(candidates: Post[], selected: Post[], randomise: boolean) {
+  const keys = new Map(candidates.map(p => [p, postKey(p)]))
+  const square = (post: Post) => keys.get(post) ?? postKey(post)
   const taken = new Set(selected.map(postKey))
   const remaining = POI_CATEGORIES.filter(cat => !selected.some(p => p.category === cat))
   const pools = remaining.map(cat => {
-    const pool = candidates.filter(p => p.category === cat && !taken.has(postKey(p)))
-    const offset = Math.floor(Math.random() * pool.length)
-    return [...new Map([...pool.slice(offset), ...pool.slice(0, offset)].map(p => [postKey(p), p])).values()]
+    const pool = candidates.filter(p => p.category === cat && !taken.has(square(p)))
+    const offset = randomise ? Math.floor(Math.random() * pool.length) : 0
+    return [...new Map([...pool.slice(offset), ...pool.slice(0, offset)].map(p => [square(p), p])).values()]
   }).sort((a, b) => a.length - b.length)
-  const result = [...selected]
-  function place(index: number): boolean {
-    if (index === pools.length) return true
-    const options = pools[index].filter(p => !taken.has(postKey(p)))
-    const spaced = options.filter(p => [...taken].every(key => separation(key, postKey(p)) >= 3000))
-    const preferred = new Set(spaced)
-    for (const post of [...spaced, ...options.filter(p => !preferred.has(p))]) {
-      result.push(post)
-      taken.add(postKey(post))
-      if (place(index + 1)) return true
-      result.pop()
-      taken.delete(postKey(post))
+  function complete(fixed: Post | null) {
+    const result = [...selected]
+    const used = new Set(taken)
+    if (fixed) {
+      used.add(square(fixed))
+      result.push(fixed)
     }
-    return false
+    function place(index: number): boolean {
+      if (index === pools.length) return true
+      if (fixed && pools[index][0]?.category === fixed.category) return place(index + 1)
+      const options = pools[index].filter(p => !used.has(square(p)))
+      const preferred = new Set(randomise ? options.filter(p => [...used].every(key => separation(key, square(p)) >= 3000)) : [])
+      for (const post of [...preferred, ...options.filter(p => !preferred.has(p))]) {
+        result.push(post)
+        used.add(square(post))
+        if (place(index + 1)) return true
+        result.pop()
+        used.delete(square(post))
+      }
+      return false
+    }
+    return place(0) ? result : null
   }
-  return place(0) ? POI_CATEGORIES.map(category => result.find(p => p.category === category)!) : null
+  return { complete, square, taken }
+}
+
+export function choosePosts(candidates: Post[], selected: Post[] = []): Post[] | null {
+  const result = selectionFor(candidates, selected, true).complete(null)
+  return result ? POI_CATEGORIES.map(category => result.find(p => p.category === category)!) : null
+}
+
+export function nextPostChoices(candidates: Post[], selected: Post[]) {
+  const category = POI_CATEGORIES[selected.length]
+  if (!category) return []
+  const { complete, square, taken } = selectionFor(candidates, selected, false)
+  const solution = complete(null)
+  if (!solution) return []
+  const competing = new Set(solution.filter(p => p.category !== category).map(square))
+  const allowed = new Map<string, boolean>()
+  return candidates.filter(post => {
+    if (post.category !== category) return false
+    const key = square(post)
+    if (taken.has(key)) return false
+    if (!competing.has(key)) return true
+    if (!allowed.has(key)) allowed.set(key, !!complete(post))
+    return allowed.get(key)
+  })
 }
 
 const prepared = new Map<string, { at: number; promise: ReturnType<typeof prepareBoard> }>()

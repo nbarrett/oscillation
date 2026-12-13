@@ -503,6 +503,7 @@ img[src*="tesla-white.png"] {
 
 @media (max-width: 560px) {
   .game-bar { padding-inline: 6px; gap: 3px; }
+  .game-tray .turn-controls { gap: 10px; padding-inline: 7px; }
   .game-map .leaflet-marker-icon.selected-poi-icon > div { scale: 0.65; }
   .game-map .car-3d-container { scale: 0.78; }
   .game-map .leaflet-control-scale { margin-bottom: 28px; }
@@ -513,7 +514,42 @@ img[src*="tesla-white.png"] {
   .turn-controls { padding: 0 14px 12px; gap: 14px; }
   .turn-heading { padding-block: 4px; }
   .game-tray { padding-block: 3px; }
-  .game-tray .turn-controls { justify-content: flex-start; }
+  .game-tray .turn-controls { justify-content: flex-start; max-width: calc(100% - 152px); }
+  .game-menu { width: min(97vw, 840px); max-height: 96dvh; }
+  .game-menu-heading { padding: 11px 16px; }
+  .game-menu > button:last-child { top: 4px; right: 8px; }
+  .game-menu-body { flex-direction: row; }
+  .game-menu-body > nav {
+    flex-direction: column;
+    width: clamp(110px, 21vw, 156px);
+    padding: 6px;
+    gap: 2px;
+    overflow-y: auto;
+  }
+  .game-menu-body > nav > button {
+    flex: none;
+    flex-direction: row;
+    padding: 0 8px;
+    min-height: 40px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .game-menu-body > div { padding: 12px; }
+  .game-settings-heading {
+    top: -12px;
+    margin-bottom: 8px;
+    padding-block: 2px;
+  }
+  .game-menu-footer { padding: 2px 12px; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 449px) {
+  .game-bar { position: static; border-radius: 0; }
+  .game-tray .turn-controls { max-width: none; justify-content: center; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
+  .game-tray .turn-controls { max-width: calc(100% - 322px); }
 }
 
 .game-map .landing-square {

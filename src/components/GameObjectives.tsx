@@ -1,14 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { Check, Flag, MapPin } from "lucide-react"
+import { Flag, MapPin } from "lucide-react"
 import { pluraliseWithCount } from "@/lib/utils"
 import { useGameStore } from "@/stores/game-store"
-import { CATEGORY_TO_COLOUR, POST_NAMES, POI_CATEGORIES, type PoiCategory } from "@/lib/poi-categories"
-import { colouredSvg, POI_COLOURS } from "@/stores/poi-icons"
+import { POST_NAMES, POI_CATEGORIES, type PoiCategory } from "@/lib/poi-categories"
+import { POI_COLOURS } from "@/stores/poi-icons"
 import { useCategoryIconSvgs } from "@/hooks/use-category-icon-svgs"
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipPortal, TooltipArrow } from "@/components/ui/tooltip"
 import { cn } from "@/lib/cn"
+import { PostToken, TokenRow } from "./PostToken"
 
 export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void) | null }) {
   const selected = useGameStore(s => s.selectedPois)
@@ -19,21 +20,11 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
   const posts = POI_CATEGORIES.map(category => {
     const poi = selected?.find(p => p.category === category)
     const held = tokens.has(category + ":" + poi?.osmId)
-    return { category, name: poi?.name, held }
+    return { category, name: poi?.name ?? null, held }
   })
   const collected = posts.filter(p => p.held)
   const needed = posts.filter(p => !p.held)
   const count = collected.length + "/" + posts.length
-
-  function token(category: PoiCategory, held: boolean, size: number) {
-    const colour = POI_COLOURS[category]
-    return (
-      <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full border-2 bg-white shadow-[inset_0_-3px_3px_#0002,0_2px_3px_#0002]"
-        style={{ backgroundColor: held ? colour : "white", borderColor: colour, width: size, height: size }}>
-        {held ? <Check size={size * 0.6} strokeWidth={4} color="white" /> : <span dangerouslySetInnerHTML={{ __html: colouredSvg(icons[category], colour, size * 0.66) }} />}
-      </span>
-    )
-  }
 
   const checklist = (
     <div className="text-foreground">
@@ -50,17 +41,7 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
         <div key={items === needed ? "needed" : "collected"} className="mt-4">
           <h3 className="mb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{items === needed ? "Still needed" : "Collected"}</h3>
           {items.map(({ category, held, name }) => (
-            <div key={category} className={cn("-mx-2 flex items-center gap-2.5 rounded-xl px-2 py-1.5", category === hovered && "bg-primary/8")}>
-              {token(category, held, 34)}
-              <div className="min-w-0 flex-1 leading-tight">
-                <strong className="block text-sm">{POST_NAMES[category]}</strong>
-                {name && name !== POST_NAMES[category] && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{name}</span>}
-              </div>
-              <span className="flex w-16 shrink-0 items-center justify-end gap-2 text-xs font-semibold capitalize">
-                {CATEGORY_TO_COLOUR[category]}
-                <span className="size-2.5 rounded-full ring-1 ring-black/10" style={{ background: POI_COLOURS[category] }} />
-              </span>
-            </div>
+            <TokenRow key={category} category={category} name={name} icon={icons[category]} held={held} highlighted={category === hovered} />
           ))}
         </div>
       ))}
@@ -83,7 +64,7 @@ export default function GameObjectives({ onOpen = null }: { onOpen?: (() => void
             {posts.map(({ category, held }) => (
               <span key={category} className="flex items-center gap-1.5 rounded-lg py-1 hover:bg-white/10"
                 onPointerEnter={() => setHovered(category)} onPointerLeave={() => setHovered(null)}>
-                {token(category, held, 28)}
+                <PostToken category={category} held={held} size={28} icon={icons[category]} />
                 <span className="hidden text-xs xl:inline">{POST_NAMES[category]}</span>
               </span>
             ))}

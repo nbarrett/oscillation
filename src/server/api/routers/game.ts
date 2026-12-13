@@ -5,7 +5,7 @@ import { createTRPCRouter, publicProcedure } from "../trpc"
 import { CAR_STYLES } from "@/stores/car-store"
 import { AREA_SIZES, DEFAULT_AREA_SIZE, type AreaSize } from "@/lib/area-size"
 import { gridKeyToLatLng, snapToGridCenter } from "@/lib/road-data"
-import { raceBoard, choosePosts } from "@/server/race-board"
+import { raceBoard, choosePosts, nextPostChoices } from "@/server/race-board"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
 import { type ObstructionToken } from "@/lib/card-decks"
 import { playTurn, setupRace, turnAction, type Race } from "@/server/race-turn"
@@ -424,6 +424,8 @@ export const gameRouter = createTRPCRouter({
         return null
       }
 
+      const selectedPois = session.selectedPois as unknown as Post[] | null
+      const candidates = session.poiCandidates as unknown as Post[] | null
       return {
         id: session.id,
         code: session.code,
@@ -435,8 +437,8 @@ export const gameRouter = createTRPCRouter({
         areaSize: ((session as Record<string, unknown>).areaSize as AreaSize) ?? DEFAULT_AREA_SIZE,
         phase: session.phase,
         creatorPlayerId: session.creatorPlayerId,
-        selectedPois: session.selectedPois as unknown as Post[] | null,
-        poiCandidates: session.poiCandidates as unknown as Post[] | null,
+        selectedPois,
+        poiCandidates: session.phase === "picking" && candidates ? nextPostChoices(candidates, selectedPois ?? []) : null,
         race: (session.deckState as unknown as Race | null)?.view ?? null,
         pickingPlayerIndex: session.pickingPlayerIndex,
         obstructions: (session.obstructions as unknown as ObstructionToken[]) ?? [],

@@ -4,7 +4,7 @@ import { boundaryGridKeys } from "@/lib/deck-triggers"
 import { bngBoxFromBounds, gridKeyToLatLng } from "@/lib/road-data"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
 import { type Post, postKey } from "@/lib/race"
-import { choosePosts } from "@/server/race-board"
+import { choosePosts, nextPostChoices } from "@/server/race-board"
 
 describe("playing area", () => {
   it.each(AREA_SIZES)("matches the displayed dimensions for %s", size => {
@@ -30,9 +30,26 @@ describe("playing area", () => {
     expect(new Set(chosen.map(postKey)).size).toBe(5)
     expect(chosen[0]).toEqual(post(0, 1))
     expect(choosePosts(available, [post(0, 0)])).toBeNull()
+    expect(nextPostChoices(available, [])).toEqual([post(0, 1)])
+    expect(nextPostChoices(available, [post(0, 1)])).toEqual([post(1, 0)])
+  })
+
+  it("protects a shared pair of squares even when neither remaining colour has a single option", () => {
+    const available = [post(0, 1), post(0, 2), post(0, 3), post(1, 1), post(1, 2), post(2, 1), post(2, 2), post(3, 4), post(4, 5)]
+    expect(nextPostChoices(available, [])).toEqual([post(0, 3)])
+  })
+
+  it("offers every valid alternative and preserves different places in the same square", () => {
+    const tower = post(0, 0)
+    const spires = [post(1, 1), post(1, 2), { ...post(1, 2), osmId: 499 }]
+    const available = [tower, post(1, 0), ...spires, post(2, 1), post(2, 2), post(3, 3), post(4, 4)]
+    expect(nextPostChoices(available, [tower])).toEqual(spires)
+    expect(nextPostChoices(available, choosePosts(available)!)).toEqual([])
   })
 
   it("rejects five categories that only occupy four distinct road squares", () => {
-    expect(choosePosts([post(0, 0), post(1, 0), post(2, 2), post(3, 3), post(4, 4)])).toBeNull()
+    const impossible = [post(0, 0), post(1, 0), post(2, 2), post(3, 3), post(4, 4)]
+    expect(choosePosts(impossible)).toBeNull()
+    expect(nextPostChoices(impossible, [])).toEqual([])
   })
 })

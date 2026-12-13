@@ -1,4 +1,5 @@
-import type { RaceView } from "@/lib/race"
+import type { Post, RaceView } from "@/lib/race"
+import type { GameCard } from "@/lib/card-decks"
 import { create } from "zustand"
 import { persist, createJSONStorage } from "zustand/middleware"
 import { log } from "@/lib/utils"
@@ -135,6 +136,8 @@ interface GameState {
   phase: GamePhase;
   creatorPlayerId: string | null;
   race: RaceView | null;
+  turnResult: { collected: Post[]; cards: GameCard[] } | null;
+  setTurnResult: (collected: Post[], cards: GameCard[]) => void;
   selectedPois: SelectedPoi[] | null;
   poiCandidates: SelectedPoi[] | null;
   winnerName: string | null;
@@ -263,6 +266,8 @@ export const useGameStore = create<GameState>()(
       phase: "lobby" as GamePhase,
       creatorPlayerId: null,
       race: null,
+      turnResult: null,
+      setTurnResult: (collected, cards) => set({ turnResult: collected.length || cards.length ? { collected, cards } : null }),
       selectedPois: null,
       poiCandidates: null,
       winnerName: null,
@@ -684,6 +689,7 @@ export const useGameStore = create<GameState>()(
           phase: "lobby" as GamePhase,
           creatorPlayerId: null,
           race: null,
+          turnResult: null,
           selectedPois: null,
           poiCandidates: null,
           winnerName: null,

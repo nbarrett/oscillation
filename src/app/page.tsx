@@ -200,7 +200,7 @@ export default function GamePage() {
       {inGame ? (
         <header className="game-bar">
           <button className="flex items-center gap-2 font-bold" aria-label="Game menu" onClick={() => showMobileView("players")}>
-            <Menu size={21} /><span className="hidden sm:inline">Oscillation<span className="text-white">.</span></span>
+            <Menu size={21} /><span className="hidden md:inline">Oscillation<span className="text-white">.</span></span>
           </button>
           {phase === "playing" && <GameObjectives onOpen={() => showMobileView("inventory")} />}
           <div className="ml-auto flex items-center gap-1">
@@ -277,12 +277,12 @@ export default function GamePage() {
               </div>
             </div>
             <Dialog open={mobileView !== "map"} onOpenChange={open => { if (!open) showMobileView("map") }}>
-              <DialogContent className="flex max-h-[92dvh] w-[min(94vw,840px)] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-card p-0 sm:rounded-[24px] [&>button]:rounded-full [&>button]:bg-muted [&>button]:p-2">
-                <DialogHeader className="space-y-0 border-b px-5 py-4 text-left sm:px-6">
+              <DialogContent className="game-menu flex max-h-[92dvh] w-[min(94vw,840px)] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-card p-0 sm:rounded-[24px] [&>button]:rounded-full [&>button]:bg-muted [&>button]:p-2">
+                <DialogHeader className="game-menu-heading space-y-0 border-b px-5 py-4 text-left sm:px-6">
                   <DialogTitle className="text-xl font-extrabold tracking-tight">{mobileView === "settings" ? "Game settings" : "Game menu"}</DialogTitle>
                   <DialogDescription className="sr-only">View the game, players, activity and preferences.</DialogDescription>
                 </DialogHeader>
-                <div className="flex min-h-0 flex-col md:flex-row">
+                <div className="game-menu-body flex min-h-0 flex-col md:flex-row">
                   <nav aria-label="Game menu" className="flex shrink-0 gap-1 bg-primary/5 p-2 md:w-44 md:flex-col md:p-3">
                     {mobileTabs.map(tab => (
                       <button key={tab.key} type="button" onClick={tab.onSelect} aria-pressed={tab.active}
@@ -303,7 +303,7 @@ export default function GamePage() {
                     {mobileView === "settings" && <GameSettings />}
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 border-t px-3 py-2 sm:px-5">
+                <div className="game-menu-footer flex items-center justify-between gap-3 border-t px-3 py-2 sm:px-5">
                   <Button variant="ghost" onClick={copyCode} aria-label="Copy game code" className="gap-2 font-mono text-primary">{sessionCode} {copied ? <Check size={15} /> : <Copy size={15} />}</Button>
                   <a className="hidden text-center text-xs text-muted-foreground sm:block" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
                   <Button variant="ghost" onClick={() => { showMobileView("map"); handleLeaveGame() }} className="gap-2 text-muted-foreground hover:text-os-pink"><LogOut size={15} /> Leave game</Button>
