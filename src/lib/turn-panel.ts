@@ -53,6 +53,23 @@ export function turnPanelPosition({ map, panel, car, carSize, route, chat, manua
   return candidates.map(point => ({ point, score: score(point) })).sort((a, b) => a.score - b.score)[0].point
 }
 
+export function spreadBadges(points: Point[], size: number): Point[] {
+  const placed: Point[] = []
+  const free = ({ x, y }: Point) => placed.every(p => Math.hypot(p.x - x, p.y - y) >= size)
+  for (const point of points) {
+    let spot = point
+    for (let ring = 1; !free(spot) && ring < 12; ring++) {
+      const candidates = Array.from({ length: 12 }, (_, i) => ({
+        x: point.x + Math.cos(i * Math.PI / 6) * size * ring * 0.6,
+        y: point.y + Math.sin(i * Math.PI / 6) * size * ring * 0.6,
+      }))
+      spot = candidates.find(free) ?? spot
+    }
+    placed.push(spot)
+  }
+  return placed
+}
+
 export function landingOptions(targets: string[], index: number) {
   const options = new Map<string, number>()
   targets.forEach((key, i) => {

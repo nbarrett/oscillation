@@ -9,7 +9,6 @@ export const POI_COLOURS = {
   school: "#16a34a",
 } as const;
 
-export const TOKEN_COLOURS = POI_CATEGORIES.map(category => CATEGORY_TO_COLOUR[category])
 export const TOKEN_HEX = Object.fromEntries(POI_CATEGORIES.map(category => [CATEGORY_TO_COLOUR[category], POI_COLOURS[category]]))
 
 export function colouredSvg(svgTemplate: string, colour: string, size: number): string {

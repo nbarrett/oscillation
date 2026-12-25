@@ -143,7 +143,6 @@ interface GameState {
   winnerName: string | null;
   tokenInventory: Record<string, number>;
   activityLog: ActivityEntry[];
-  showPreviewPaths: boolean;
   showAllRoutes: boolean;
   botDelay: number;
   setBotDelay: (delay: number) => void;
@@ -154,7 +153,6 @@ interface GameState {
   previewPaths: string[][];
   previewPathIndex: number;
   pendingEndTurn: boolean;
-  remotePreviewPath: string[] | null;
   pathDiagnostics: {
     dice: number;
     reachable: number;
@@ -170,9 +168,7 @@ interface GameState {
   cardDestinationKeys: string[];
   startPosition: [number, number] | null;
   setStartPosition: (position: [number, number] | null) => void;
-  setRemotePreviewPath: (path: string[] | null) => void;
   setPathDiagnostics: (d: GameState["pathDiagnostics"]) => void;
-  setShowPreviewPaths: (show: boolean) => void;
   setShowAllRoutes: (show: boolean) => void;
   setRoadDataStatus: (status: "idle" | "loading" | "loaded" | "error") => void;
   requestPreviewRecompute: number;
@@ -271,8 +267,7 @@ export const useGameStore = create<GameState>()(
       selectedPois: null,
       poiCandidates: null,
       winnerName: null,
-      showPreviewPaths: true,
-      showAllRoutes: false,
+      showAllRoutes: true,
       botDelay: 3000,
       setBotDelay: (botDelay) => set({ botDelay }),
       roadDataStatus: "idle" as const,
@@ -283,7 +278,6 @@ export const useGameStore = create<GameState>()(
       previewPaths: [],
       previewPathIndex: 0,
       pendingEndTurn: false,
-      remotePreviewPath: null,
       pathDiagnostics: null,
       cardDestinationKeys: [],
       startPosition: null,
@@ -292,14 +286,11 @@ export const useGameStore = create<GameState>()(
       seenPoiIds: {},
 
       setStartPosition: (startPosition) => set({ startPosition }),
-      setRemotePreviewPath: (remotePreviewPath) => set({ remotePreviewPath }),
       setPathDiagnostics: (pathDiagnostics) => set({ pathDiagnostics }),
-      setShowPreviewPaths: (showPreviewPaths) => set({ showPreviewPaths }),
       setShowAllRoutes: (showAllRoutes) => set({ showAllRoutes }),
       setRoadDataStatus: (roadDataStatus) => set({ roadDataStatus }),
       triggerPreviewRecompute: () => set((state) => ({
         requestPreviewRecompute: state.requestPreviewRecompute + 1,
-        showPreviewPaths: true,
         movementPath: [],
         previewPaths: [],
         previewPathIndex: 0,
@@ -365,7 +356,6 @@ export const useGameStore = create<GameState>()(
             selectedEndpoint: null,
             gridClearRequest: get().gridClearRequest + 1,
             requestPreviewRecompute: get().requestPreviewRecompute + 1,
-            showPreviewPaths: true,
             previewPaths: [],
             previewPathIndex: 0,
           } as Partial<GameState> as GameState);
@@ -706,6 +696,8 @@ export const useGameStore = create<GameState>()(
     {
       name: "oscillation-game",
       storage: createJSONStorage(() => sessionStorage),
+      version: 1,
+      migrate: (persisted) => ({ ...(persisted as GameState), showAllRoutes: true }),
       partialize: (state) => ({
         mapZoom: state.mapZoom,
         mapCentre: state.mapCentre,
@@ -717,7 +709,6 @@ export const useGameStore = create<GameState>()(
         areaSize: state.areaSize,
         phase: state.phase,
         creatorPlayerId: state.creatorPlayerId,
-        showPreviewPaths: state.showPreviewPaths,
         showAllRoutes: state.showAllRoutes,
         botDelay: state.botDelay,
         diceValues: state.diceValues,

@@ -1,9 +1,10 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { ArrowLeft, CarFront, ChevronRight, Gauge, Map, MapPinned, Route, Star, UserRound, type LucideIcon } from "lucide-react"
+import { ArrowLeft, CarFront, ChevronRight, Gauge, Map, MapPinned, MessageCircle, Palette, Route, Star, UserRound, Volume2, type LucideIcon } from "lucide-react"
 import { useGameStore } from "@/stores/game-store"
 import { usePoiSettingsStore } from "@/stores/poi-settings-store"
+import { useMapStore, showsExplorerMap } from "@/stores/map-store"
 import { useCarStore, carLabelForStyle } from "@/stores/car-store"
 import { cn } from "@/lib/cn"
 import { Slider } from "./ui/slider"
@@ -58,6 +59,13 @@ export default function GameSettings() {
   const lastSection = useRef<string | null>(null)
   const routeHints = usePoiSettingsStore(s => s.routeHints)
   const setRouteHints = usePoiSettingsStore(s => s.setRouteHints)
+  const sounds = usePoiSettingsStore(s => s.sounds)
+  const setSounds = usePoiSettingsStore(s => s.setSounds)
+  const voice = usePoiSettingsStore(s => s.voice)
+  const setVoice = usePoiSettingsStore(s => s.setVoice)
+  const calmMap = useMapStore(s => s.calmMap)
+  const setCalmMap = useMapStore(s => s.setCalmMap)
+  const explorer = useMapStore(showsExplorerMap)
   const all = useGameStore(s => s.showAllRoutes)
   const setAll = useGameStore(s => s.setShowAllRoutes)
   const pace = useGameStore(s => s.botDelay)
@@ -122,6 +130,9 @@ export default function GameSettings() {
       <div className="divide-y overflow-hidden rounded-2xl border bg-card">
         <SettingSwitch label="Co-driver hints" detail="Show a gold star on the recommended route." icon={Star} checked={routeHints} onChange={setRouteHints} />
         <SettingSwitch label="Show all routes" detail="Compare every possible path on the map." icon={Route} checked={all} onChange={setAll} />
+        <SettingSwitch label="Sounds" detail="Tyres, bells and cheering, on this device only." icon={Volume2} checked={sounds} onChange={setSounds} />
+        <SettingSwitch label="Spoken routes" detail="On your go, a voice says what each route collects." icon={MessageCircle} checked={voice} onChange={setVoice} />
+        {explorer && <SettingSwitch label="Calmer Explorer map" detail="Soften the map so A and B roads stand out. Turn off for full colour." icon={Palette} checked={calmMap} onChange={setCalmMap} />}
         <div className="p-3 sm:px-4">
           <div className="flex items-center gap-3">
             <Gauge size={19} className="text-primary" />

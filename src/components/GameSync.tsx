@@ -8,6 +8,7 @@ import { useDeckStore } from "@/stores/deck-store"
 import { areaSizeBounds } from "@/lib/area-size"
 import { driveCoordinates, gridKeyToLatLng, latLngToGridKey, setPathfindingBounds } from "@/lib/road-data"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
+import { watchedChoice } from "@/lib/race"
 
 export default function GameSync() {
   const sessionId = useGameStore(s => s.sessionId)
@@ -67,7 +68,6 @@ export default function GameSync() {
       activePickingCategory: POI_CATEGORIES[game.selectedPois?.length ?? 0] ?? null,
       tokenInventory: game.tokenInventory, activityLog: game.activityLog,
       winnerName: game.players.find(p => p.hasReturnedToStart)?.name ?? (game.phase === "ended" ? drive?.player ?? game.lastMovePlayer : null),
-      remotePreviewPath: current?.id === playerId ? null : current?.name.startsWith("Bot ") ? race?.routes[0] ?? null : game.previewPath,
       gameTurnState: rolled ? GameTurnState.DICE_ROLLED : GameTurnState.ROLL_DICE,
       diceValues: rolled ? [game.dice1!, game.dice2!] : null,
       diceResult: rolled ? race?.remaining ?? 0 : null,
@@ -76,6 +76,7 @@ export default function GameSync() {
         race, movementPath: [], previewPaths: race?.routes ?? [], previewPathIndex: 0,
         selectedGridSquares: [], cardTrigger: null, pendingServerUpdate: false,
       } : {}),
+      ...(race && current?.id !== playerId ? { previewPathIndex: watchedChoice(race, game.previewPath) } : {}),
     })
     useDeckStore.setState({
       obstructions: game.obstructions,

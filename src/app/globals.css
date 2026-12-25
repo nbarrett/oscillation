@@ -409,6 +409,7 @@ img[src*="tesla-white.png"] {
 .game-bar .text-muted-foreground { color: #b5cde6; }
 .game-bar .bg-card { color: hsl(var(--foreground)); }
 .game-map .leaflet-container { border-radius: 0; }
+.calm-tiles { filter: saturate(0.2) contrast(0.34) brightness(1.5); }
 .game-map .leaflet-control-attribution { font-size: 9px; }
 .game-map .leaflet-control-scale { margin-bottom: 20px; }
 .game-map .leaflet-marker-icon.selected-poi-icon > div {
@@ -481,6 +482,22 @@ img[src*="tesla-white.png"] {
 .turn-controls button { flex-shrink: 0; }
 .turn-controls button[aria-label] { width: 44px; height: 44px; }
 .turn-controls > button { height: 46px; font-size: 15px; }
+.glitter { position: fixed; inset: 0; z-index: 6000; overflow: hidden; pointer-events: none; }
+.glitter span {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  border-radius: 2px;
+  box-shadow: 0 0 5px #fff9;
+  opacity: 0;
+  animation: glitter-burst 2s cubic-bezier(.12, .7, .3, 1) both;
+}
+@keyframes glitter-burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.4); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--glitter-x), calc(var(--glitter-y) + 22vh)) rotate(var(--glitter-turn)) scale(1); }
+}
+.turn-tokens { padding: 2px 17px 12px; }
 .turn-dice { zoom: .8; }
 .turn-grip span span { font-size: 13px; margin-left: 12px; }
 .turn-hint {
@@ -556,6 +573,13 @@ img[src*="tesla-white.png"] {
   stroke-linejoin: round;
 }
 
+.route-flow {
+  stroke-dasharray: 2 16;
+  animation: route-flow 0.9s linear infinite;
+}
+@keyframes route-flow { to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: reduce) { .route-flow { animation: none; } }
+
 .game-map .landing-badge {
   display: grid;
   place-items: center;
@@ -589,6 +613,27 @@ img[src*="tesla-white.png"] {
   background: var(--color-os-pink);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+
+.game-map .landing-pickup { box-shadow: 0 0 0 3px white, 0 0 0 7px #ffc72c, 0 3px 10px 6px #34210a55; }
+.game-map .landing-pickup > b {
+  position: absolute;
+  bottom: calc(100% - 3px);
+  display: flex;
+  gap: 2px;
+}
+.game-map .landing-pickup i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0007;
+}
+.game-map .landing-selected.landing-pickup { animation: pickup-pulse 1s ease-in-out infinite alternate; }
+@keyframes pickup-pulse { to { box-shadow: 0 0 0 3px white, 0 0 0 12px #ffc72c, 0 3px 14px 10px #34210a55; } }
+@media (prefers-reduced-motion: reduce) { .game-map .landing-selected.landing-pickup { animation: none; } }
+
+.route-guide { display: flex; align-items: center; gap: 9px; margin: 0 16px 13px; color: var(--color-muted-foreground); }
+.route-guide-collects { padding: 9px 11px; border-radius: 13px; background: #ffc72c; color: #33230a; }
 
 .game-map .landing-badge:hover, .game-map .landing-badge:focus-visible {
   outline: 4px solid var(--color-os-orange);

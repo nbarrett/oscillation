@@ -8,6 +8,8 @@ import { useGameStore } from "@/stores/game-store"
 import { createGridPolygon, gridKeyToCenter, gridKeyToLatLngs } from "@/lib/grid-polygon"
 import { latLngToGridKey, driveCoordinates } from "@/lib/road-data"
 import ValidMoveHighlights from "./ValidMoveHighlights"
+import { turnChoices } from "@/lib/race"
+import { useRoutePickups } from "@/hooks/use-route-pickups"
 import { colours } from "@/lib/utils"
 import DiceRoller from "./DiceRoller"
 
@@ -19,9 +21,7 @@ export default function SelectGridSquares() {
   const start = useGameStore(s => s.playerStartGridKey)
   const local = useGameStore(s => s.localPlayerName === s.currentPlayerName)
   const sessionId = useGameStore(s => s.sessionId)
-  const show = useGameStore(s => s.showPreviewPaths)
   const showAll = useGameStore(s => s.showAllRoutes)
-  const remote = useGameStore(s => s.remotePreviewPath)
   const roadStatus = useGameStore(s => s.roadDataStatus)
   const lastFit = useRef("")
   const targets = useMemo(() => {
@@ -30,11 +30,17 @@ export default function SelectGridSquares() {
     if (race.rides.length) return race.rides
     return race.routes.map(path => path[path.length - 1])
   }, [race])
+  const lines = useMemo(
+    () => race && start && roadStatus ? race.routes.map(path => driveCoordinates(start, path)) : [],
+    [race, start, roadStatus]
+  )
+  const pickups = useRoutePickups()
   const { mutate: broadcast } = trpc.game.updatePreviewPath.useMutation()
 
   useEffect(() => {
-    if (!race || !start || !sessionId || !local || !race.routes[index]) return
-    const timer = window.setTimeout(() => broadcast({ sessionId, path: race.routes[index] }), 400)
+    const choice = race ? turnChoices(race)[index] : null
+    if (!start || !sessionId || !local || !choice) return
+    const timer = window.setTimeout(() => broadcast({ sessionId, path: choice }), 400)
     return () => window.clearTimeout(timer)
   }, [race, index, local, sessionId, start, broadcast])
 
@@ -56,18 +62,19 @@ export default function SelectGridSquares() {
     if (!race || !start || !map.getPane("mapPane")) return
     const group = L.layerGroup().addTo(map)
     const { routes } = race
-    if (local && show && showAll) {
-      routes.forEach((path, i) => {
-        if (i !== index) L.polyline(driveCoordinates(start, path), { color: colours.osMapsPurple, opacity: 0.5, weight: 3, interactive: false }).addTo(group)
-      })
-    }
-    const path = local ? routes[index] : remote
-    if ((show || !local) && path?.length) {
-      const color = local ? colours.osOrange : colours.remotePreview
-      const route = driveCoordinates(start, path)
-      for (const key of path.slice(0, -1)) createGridPolygon(map, key, colours.osMapsPurple, 0.12, 1)?.addTo(group)
-      L.polyline(route, { color: "white", opacity: 0.9, weight: 7, interactive: false }).addTo(group)
-      L.polyline(route, { color, weight: 4, interactive: false }).addTo(group)
+    const line = (route: [number, number][], color: string, weight: number, className = "") =>
+      L.polyline(route, { color, weight, className, interactive: false }).addTo(group)
+    const casing = (i: number) => pickups[i]?.tokens.length || pickups[i]?.wins ? colours.pickup : "white"
+    const others = showAll ? lines.filter((_, i) => i !== index) : []
+    if (showAll) lines.forEach((route, i) => { if (i !== index && casing(i) === "white") line(route, "white", 9) })
+    if (showAll) lines.forEach((route, i) => { if (i !== index && casing(i) !== "white") line(route, casing(i), 12) })
+    others.forEach(route => line(route, colours.osMapsPurple, 5))
+    const selected = lines[index]
+    if (selected) {
+      for (const key of routes[index].slice(0, -1)) createGridPolygon(map, key, colours.osMapsPurple, 0.12, 1)?.addTo(group)
+      line(selected, casing(index), 17)
+      line(selected, colours.osMapsPink, 9)
+      line(selected, "white", 3, "route-flow")
     }
     const fit = () => {
       const focus = routes.length ? [...new Set(routes.flat())] : targets
@@ -108,11 +115,11 @@ export default function SelectGridSquares() {
       map.off("click", select)
       window.removeEventListener("keydown", cycle, true)
     }
-  }, [map, race, start, index, local, show, showAll, remote, roadStatus, sessionId, targets])
+  }, [map, race, start, index, local, showAll, lines, pickups, sessionId, targets])
 
   return playing ? (
     <>
-      {local && start && <ValidMoveHighlights targets={targets} />}
+      {start && <ValidMoveHighlights targets={targets} watching={!local} />}
       <DiceRoller />
     </>
   ) : null

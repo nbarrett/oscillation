@@ -162,7 +162,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
   const [randomStagingPosts, setRandomStagingPosts] = useState(false)
   const [pickingRandom, setPickingRandom] = useState(false)
 
-  const { setSessionId, setPlayerId, setSessionCode, setCreatorPlayerId, showPreviewPaths, setShowPreviewPaths: showPreviewPathsSetter } = useGameStore(useShallow((s) => ({ setSessionId: s.setSessionId, setPlayerId: s.setPlayerId, setSessionCode: s.setSessionCode, setCreatorPlayerId: s.setCreatorPlayerId, showPreviewPaths: s.showPreviewPaths, setShowPreviewPaths: s.setShowPreviewPaths })))
+  const { setSessionId, setPlayerId, setSessionCode, setCreatorPlayerId, showAllRoutes, setShowAllRoutes } = useGameStore(useShallow((s) => ({ setSessionId: s.setSessionId, setPlayerId: s.setPlayerId, setSessionCode: s.setSessionCode, setCreatorPlayerId: s.setCreatorPlayerId, showAllRoutes: s.showAllRoutes, setShowAllRoutes: s.setShowAllRoutes })))
   const { preferredCar, setPreferredCar } = useCarStore(useShallow((s) => ({ preferredCar: s.preferredCar, setPreferredCar: s.setPreferredCar })))
   const utils = trpc.useUtils()
   const { data: locations, refetch: refetchLocations } = trpc.locations.getAll.useQuery()
@@ -647,14 +647,14 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
               </div>
 
               <div className="space-y-2">
-                <Label>Preview Paths</Label>
+                <Label>Show all routes</Label>
                 <div className="flex rounded-md border overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => showPreviewPathsSetter(true)}
+                    onClick={() => setShowAllRoutes(true)}
                     className={cn(
                       "flex-1 px-3 py-1.5 text-xs font-medium transition-colors",
-                      showPreviewPaths
+                      showAllRoutes
                         ? "bg-primary text-primary-foreground"
                         : "bg-background hover:bg-muted text-muted-foreground"
                     )}
@@ -663,10 +663,10 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => showPreviewPathsSetter(false)}
+                    onClick={() => setShowAllRoutes(false)}
                     className={cn(
                       "flex-1 px-3 py-1.5 text-xs font-medium transition-colors",
-                      !showPreviewPaths
+                      !showAllRoutes
                         ? "bg-primary text-primary-foreground"
                         : "bg-background hover:bg-muted text-muted-foreground"
                     )}
@@ -675,7 +675,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                   </button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Show reachable paths and endpoints after rolling dice
+                  Draw every possible path after rolling, not just the selected one. Change it any time in Settings.
                 </p>
               </div>
 
@@ -699,7 +699,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                 <SummaryItem label="Bots" value={botCount === 0 ? "None" : String(botCount)} />
                 <SummaryItem label="Variations" value={[travel && "Free rides", leapfrog && "Leapfrog", chance && "Chance"].filter(Boolean).join(", ") || "None"} />
                 <SummaryItem label="Staging Posts" value={randomStagingPosts ? "Random" : "Players Place"} />
-                <SummaryItem label="Preview Paths" value={showPreviewPaths ? "On" : "Off"} />
+                <SummaryItem label="Show all routes" value={showAllRoutes ? "On" : "Off"} />
               </div>
 
               {selectedLocation && (

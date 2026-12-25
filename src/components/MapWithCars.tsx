@@ -5,7 +5,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MapContainer, TileLayer, ScaleControl } from "react-leaflet";
 import { useGameStore } from "@/stores/game-store";
-import { useMapStore, MapLayers, MappingProvider, ProjectionValue } from "@/stores/map-store";
+import { useMapStore, showsExplorerMap, MapLayers, MappingProvider, ProjectionValue } from "@/stores/map-store";
 import { useRouteStore } from "@/stores/route-store";
 import { log } from "@/lib/utils";
 import { loadRoadData, setRoadDataStatusCallback } from "@/lib/road-data";
@@ -13,6 +13,7 @@ import "proj4leaflet";
 import PlayerCar from "./PlayerCar";
 import RecordMapCentreAndZoom from "./RecordMapCentreAndZoom";
 import RecordMapClick from "./RecordMapClick";
+import MapHighlights from "./MapHighlights";
 import SelectGridSquares from "./SelectGridSquares";
 
 import MapContextMenu from "./MapContextMenu";
@@ -53,6 +54,7 @@ export default function MapWithCars() {
   const sessionId = useGameStore((s) => s.sessionId)
   const currentPlayerName = useGameStore((s) => s.currentPlayerName)
   const { accessToken, mapLayer, mappingProvider } = useMapStore(useShallow((s) => ({ accessToken: s.accessToken, mapLayer: s.mapLayer, mappingProvider: s.mappingProvider })));
+  const calm = useMapStore((s) => s.calmMap && showsExplorerMap(s));
   const gameStart = useGameStore((s) => s.startPosition)
   const routeStart = useRouteStore((s) => s.startingPosition);
   const startingPosition = useMemo(
@@ -188,6 +190,8 @@ export default function MapWithCars() {
       >
         {tileUrl ? (
           <TileLayer
+            key={calm ? "calm" : "full"}
+            className={calm ? "calm-tiles" : ""}
             url={tileUrl}
             attribution='© <a href="https://www.ordnancesurvey.co.uk/">Ordnance Survey Crown copyright and database rights 2024 OS 100018976</a>'
             keepBuffer={3}
@@ -197,6 +201,7 @@ export default function MapWithCars() {
         ) : (
           <div>waiting for access token</div>
         )}
+        {calm && <MapHighlights />}
         {phase !== "picking" && players.map((player) => (
           <PlayerCar key={player.name} player={player} />
         ))}

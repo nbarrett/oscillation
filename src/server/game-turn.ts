@@ -5,7 +5,7 @@ import { type DeckType, type GameCard, type MotorwayCard, type ObstructionToken,
 import { ordinalToNumber } from "@/lib/card-resolution"
 import { doublesObstructionMode } from "@/lib/turn-resolution"
 import { gridKeyToLatLng } from "@/lib/road-data"
-import { type RaceBoard, type RaceView, type Racer, type Post, type RuleOptions, type TransitLine, type Drive, postKey, postId, driveSummary, squareLabel, rankedRoutes, takeTokens, addToken, distances, inlandDistances } from "@/lib/race"
+import { type RaceBoard, type RaceView, type Racer, type Post, type RuleOptions, type TransitLine, type Drive, postKey, postId, driveSummary, legSummary, whereabouts, rankedRoutes, takeTokens, addToken, distances, inlandDistances } from "@/lib/race"
 import { CATEGORY_TO_COLOUR, POI_CATEGORIES, POST_NAMES } from "@/lib/poi-categories"
 import { type ActivityEntry } from "@/stores/game-store"
 
@@ -145,6 +145,7 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
     race.paths = choices.paths
     view.routeHint = choices.hint
     view.routes = race.paths.map(path => path.map(i => nodes[i].key))
+    view.exits = race.paths.map(path => !!nodes[path[path.length - 1]].exit)
   }
 
   function finish() {
@@ -315,27 +316,26 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
       driver.station = nodes[driver.node].key === key ? null : key
       finish()
     }
-    const destination = driver.station ?? nodes[driver.node].key
-    report = driver.name + " rolled " + previousRoll.join(" + ") + " and took the " + transport + " to " + squareLabel(destination) + "."
+    report = driver.name + " rolled " + total(previousRoll) + (transport === "train" ? " and hopped on a train!" : " and took a free drive along the motorway!") + whereabouts(board, driver.node, posts)
     note(report)
   } else {
     if (view.blocks.length || view.rides.length) reject()
     const path = race.paths[action.index]
     if (!path && (race.paths.length || action.index)) reject()
     if (!path) {
-      report = driver.name + " rolled " + previousRoll.join(" + ") + " but had no legal move."
+      report = driver.name + " rolled " + total(previousRoll) + " but had nowhere to go."
       note(report)
       finish()
     } else {
       drive = { player: driver.name, car: active.iconType, start: from, revision: view.revision + 1, roll: previousRoll, path: path.map(n => nodes[n].key) }
-      if (race.edge) drive.previousSquares = total(previousRoll) - view.remaining
+      const continued = !!race.edge
+      if (continued) drive.previousSquares = total(previousRoll) - view.remaining
       const previousDrives = view.recentDrives ?? (view.drive ? [view.drive] : [])
       view.recentDrives = [drive, ...previousDrives.filter(previous => previous.player !== driver.name)]
       view.drive = drive
-      report = driveSummary(drive)
       activity.push({
         type: "drive", playerName: active.name, tokenColour: null, poiName: null, poiCategory: null,
-        timestamp: new Date().toISOString(), message: driveSummary(drive, false),
+        timestamp: new Date().toISOString(), message: legSummary(drive),
       })
       for (const node of path) {
         const key = nodes[node].key
@@ -356,6 +356,9 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
           }
         }
       }
+      const earlier = continued ? previousDrives.find(previous => previous.player === driver.name)?.collected ?? [] : []
+      drive.collected = [...earlier, ...collected.map(post => post.category)]
+      drive.viaEdge = continued
       driver.node = path[path.length - 1]
       view.remaining -= path.length
       race.paths = []
@@ -364,8 +367,11 @@ export function playTurn(session: Session, race: Race, action: TurnAction) {
       if (nodes[driver.node].exit) edge(nodes[driver.node].key)
       else if (driver.node === board.finish && posts.every(p => driver.stack.includes(postId(p)))) finish()
       else travel()
-      const destination = nodes[driver.node].key
-      if (destination !== drive.path.at(-1)) report += " A card moved them to " + squareLabel(destination) + "."
+      if (cards.some(card => card.deck === "edge")) drive.viaEdge = true
+      const chance = cards.find(card => card.deck === "chance")
+      report = driveSummary(drive)
+        + (chance ? " Then they drew a chance card: “" + chance.title + "”." : "")
+        + (winner ? " That’s all five tokens and the finish. They’ve won!" : whereabouts(board, driver.node, posts))
     }
   }
   view.recap = report && !dice.length ? { player: driver.name, message: report } : null

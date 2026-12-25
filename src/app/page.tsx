@@ -25,6 +25,7 @@ import { type Drive } from "@/lib/race"
 
 const DriveReplay = dynamic(() => import("@/components/DriveReplay"), { ssr: false })
 const PlayerPositions = dynamic(() => import("@/components/PlayerPositions"), { ssr: false })
+const GameEffects = dynamic(() => import("@/components/GameEffects"), { ssr: false })
 const GameObjectives = dynamic(() => import("@/components/GameObjectives"), { ssr: false })
 const MapWithCars = dynamic(
   () => import("@/components/MapWithCars"),
@@ -244,6 +245,7 @@ export default function GamePage() {
       )}
 
       {inSession && <GameSync />}
+      {inSession && phase !== "lobby" && <GameEffects />}
       {inSession && (phase === "playing" || phase === "picking") && playerId === creatorPlayerId && <BotTurnPlayer />}
 
       <main className={cn(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { landingOptions, turnPanelPosition } from "@/lib/turn-panel"
+import { landingOptions, spreadBadges, turnPanelPosition } from "@/lib/turn-panel"
 
 const layout = {
   map: { width: 390, height: 780, top: 8 },
@@ -37,6 +37,18 @@ describe("floating controls", () => {
 
   it("keeps a dragged panel accessible after a resize", () => {
     expect(turnPanelPosition({ ...layout, manual: { x: 940, y: -100 } })).toEqual({ x: 18, y: 8 })
+  })
+
+  it("keeps every route number readable when the squares are tiny", () => {
+    const crowded = Array.from({ length: 12 }, (_, i) => ({ x: 100 + i % 4 * 6, y: 100 + Math.floor(i / 4) * 6 }))
+    const spots = spreadBadges(crowded, 30)
+    expect(spots[0]).toEqual(crowded[0])
+    spots.forEach((a, i) => spots.slice(i + 1).forEach(b => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(30)))
+  })
+
+  it("leaves route numbers on their squares when there is room", () => {
+    const apart = [{ x: 0, y: 0 }, { x: 90, y: 0 }]
+    expect(spreadBadges(apart, 30)).toEqual(apart)
   })
 
   it("uses the chosen route number when two options land in the same square", () => {

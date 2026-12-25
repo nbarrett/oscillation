@@ -219,16 +219,22 @@ export const MapLayers: Record<MapLayer, MapLayerAttributes> = {
 
 export const DEFAULT_MAP_LAYER = MapLayer.LEISURE_27700;
 
+export function showsExplorerMap({ mapLayer, mappingProvider }: Pick<MapState, "mapLayer" | "mappingProvider">) {
+  return mapLayer === MapLayer.LEISURE_27700 && mappingProvider !== MappingProvider.OPEN_STREET_MAPS;
+}
+
 interface MapState {
   accessToken: AccessTokenResponse | null;
   mapLayer: MapLayer;
   mappingProvider: MappingProvider;
   customTileSelected: boolean;
+  calmMap: boolean;
 
   setAccessToken: (token: AccessTokenResponse | null) => void;
   setMapLayer: (layer: MapLayer) => void;
   setMappingProvider: (provider: MappingProvider) => void;
   setCustomTileSelected: (selected: boolean) => void;
+  setCalmMap: (calmMap: boolean) => void;
 }
 
 export const useMapStore = create<MapState>()(
@@ -238,22 +244,25 @@ export const useMapStore = create<MapState>()(
       mapLayer: DEFAULT_MAP_LAYER,
       mappingProvider: MappingProvider.OS_MAPS_WMTS,
       customTileSelected: true,
+      calmMap: true,
 
       setAccessToken: (accessToken) => set({ accessToken }),
       setMapLayer: (mapLayer) => set({ mapLayer }),
       setMappingProvider: (mappingProvider) => set({ mappingProvider }),
       setCustomTileSelected: (customTileSelected) => set({ customTileSelected }),
+      setCalmMap: (calmMap) => set({ calmMap }),
     }),
     {
       name: 'oscillation-map',
       version: 1,
       migrate: (persisted) => {
-        const saved = persisted as Pick<MapState, "mapLayer" | "mappingProvider">;
+        const saved = persisted as Pick<MapState, "mapLayer" | "mappingProvider" | "calmMap">;
         return saved.mapLayer === MapLayer.OUTDOOR_3857 ? { ...saved, mapLayer: DEFAULT_MAP_LAYER } : saved;
       },
       partialize: (state) => ({
         mapLayer: state.mapLayer,
         mappingProvider: state.mappingProvider,
+        calmMap: state.calmMap,
       }),
     }
   )

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { MOTORWAY_DECK, type ObstructionToken } from "@/lib/card-decks"
 import { POI_CATEGORIES, classifyChurch } from "@/lib/poi-categories"
 import { gridKeyToLatLng } from "@/lib/road-data"
-import { addToken, inlandDistances, legalRoutes, rankedRoutes, postId, takeTokens, type RaceBoard, type Racer } from "@/lib/race"
+import { addToken, inlandDistances, legalRoutes, rankedRoutes, postId, shortRouteReason, takeTokens, type RaceBoard, type Racer } from "@/lib/race"
 import { playTurn, setupRace, transitTargets, turnAction } from "@/server/game-turn"
 
 const key = (n: number) => (510000 + n * 1000) + "-230000"
@@ -88,8 +88,8 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     expect(result.players[0].data.visitedPois).toEqual(posts.map(postId))
     expect(Object.values(stock)).toEqual([1, 1, 1, 1, 1])
     expect(result.data.phase).toBe("ended")
-    expect(race.view.recap?.message).toBe(name + " rolled 3 + 4 and drove 7 squares to 517E 230N.")
-    expect(race.view.drive).toEqual({ start: key(0), player: name, car: "FERRARI_RED", roll: [3, 4], revision: 1, path: [1, 2, 3, 4, 5, 6, 7].map(key) })
+    expect(race.view.recap?.message).toBe(name + " rolled 7 and drove 7 squares. They picked up the pink token at the church tower, the black token at the church spire, the yellow token at the phone box, the green token at the school and the blue token at the pub! That’s all five tokens and the finish. They’ve won!")
+    expect(race.view.drive).toMatchObject({ start: key(0), player: name, car: "FERRARI_RED", roll: [3, 4], revision: 1, path: [1, 2, 3, 4, 5, 6, 7].map(key) })
   })
 
   it("does not collect adjacent posts, duplicates or depleted tokens", () => {
@@ -162,8 +162,8 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     move([8])
     race.paths = [[11, 12]]
     const { data } = playTurn(session, race, { kind: "move", index: 0 })
-    expect(race.view.recap?.message).toBe(name + " rolled 3 + 4 and drove 3 squares via the edge to 522E 230N.")
-    expect(data.activityLog).toContainEqual(expect.objectContaining({ message: name + " continued inland for 2 squares to 522E 230N." }))
+    expect(race.view.recap?.message).toBe(name + " rolled 7 and reached the edge of the board. An edge card moved them to another road. They’re now 5 squares from the finish.")
+    expect(data.activityLog).toContainEqual(expect.objectContaining({ message: name + " carried on from the edge for 2 squares." }))
   })
 
   it("draws a station card only when the drive ends at a station", () => {
@@ -175,7 +175,7 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     expect(race.view.drawn?.deck).toBe("motorway")
     expect(race.view.recap).toBeNull()
     playTurn(session, race, { kind: "ride", index: 0 })
-    expect(race.view.recap?.message).toBe(name + " rolled 3 + 4 and took the train to 519E 230N.")
+    expect(race.view.recap?.message).toBe(name + " rolled 7 and hopped on a train! They’re now 2 squares from the finish.")
   })
 
   it.each([
@@ -188,7 +188,7 @@ describe.each(["Riley", "Bot Alice"])("shared turn rules for %s", name => {
     race.decks.chance = [card]
     const { data, result } = move([1, 2, 3])
     expect(result.cards.map(c => c.id)).toEqual([card])
-    if (card === "chance-car-crash") expect(race.view.recap?.message).toContain("A card moved them to 510E 230N.")
+    if (card === "chance-car-crash") expect(race.view.recap?.message).toContain("“Car crash”. They’re now back at the start.")
     expect([data.currentTurn, player.missed, player.node, rival.missed]).toEqual([turn, missed, destination, 0])
   })
 
@@ -226,6 +226,29 @@ describe("grid, travel and inventory rules", () => {
     const [post] = posts.map(p => ({ ...p, lat: gridKeyToLatLng(key(3))[0], lng: gridKeyToLatLng(key(3))[1] }))
     const routes = legalRoutes(track, 1, 4, [post], [], new Set(), new Set(), null)
     expect(routes).toContainEqual([2, 3, 4, 5])
+  })
+
+  it("uses the full throw when a road clips the same square twice", () => {
+    const track = board()
+    track.nodes[4].key = key(2)
+    expect(legalRoutes(track, 1, 7, [], [], new Set(), new Set(), null)).toContainEqual([2, 3, 4, 5, 6, 7, 8])
+  })
+
+  it("uses the full throw when a route loops back through a junction", () => {
+    const track = board()
+    const link = (a: number, b: number) => { track.nodes[a].links.push(b); track.nodes[b].links.push(a) }
+    link(12, 9)
+    const routes = legalRoutes(track, 8, 7, [], [], new Set(), new Set(), null)
+    expect(routes).toContainEqual([9, 10, 11, 12, 9, 8, 7])
+    expect(routes.every(path => path.length === 7)).toBe(true)
+  })
+
+  it("explains why a route stops short of the throw", () => {
+    const race = { remaining: 7, routes: [["a", "b", "c"], ["a", "b", "c"], ["a", "b", "c", "d", "e", "f", "g"]], exits: [true, false, false] }
+    expect(shortRouteReason(race, 0)).toContain("edge of the board after 3 squares")
+    expect(shortRouteReason(race, 0)).toContain("last 4 squares")
+    expect(shortRouteReason(race, 1)).toContain("3 of your 7 squares")
+    expect(shortRouteReason(race, 2)).toBeNull()
   })
 
   it("does not count squares behind a board exit as reachable", () => {

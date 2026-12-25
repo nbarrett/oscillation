@@ -1429,6 +1429,11 @@ export function gridHasBRoad(gridKey: string): boolean {
   return roadDataCache.gridSquaresWithBRoads.has(gridKey);
 }
 
+export function roadLines(type: RoadSegment["type"]): [number, number][][] {
+  const segments = type === "M" ? roadDataCache?.motorways : roadDataCache?.roads;
+  return (segments ?? []).filter((segment) => segment.type === type).map((segment) => segment.coordinates);
+}
+
 export function motorwayJunctions(): MotorwayJunction[] {
   return roadDataCache?.motorwayJunctions ?? [];
 }

@@ -39,7 +39,7 @@ export const colours = {
   reachableMove: "#81C784",
   exactEndpoint: "#00FF64",
   playerStart: "#2196F3",
-  remotePreview: "#ff5f00",
+  pickup: "#ffc72c",
 };
 
 export function timeAgo(date: Date | string): string {

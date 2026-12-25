@@ -7,6 +7,10 @@ export type IconDetailMode = "detailed" | "simple";
 interface PoiSettingsState {
   routeHints: boolean;
   setRouteHints: (enabled: boolean) => void;
+  sounds: boolean;
+  setSounds: (enabled: boolean) => void;
+  voice: boolean;
+  setVoice: (enabled: boolean) => void;
   iconDetailMode: IconDetailMode;
   setIconDetailMode: (mode: IconDetailMode) => void;
   obstructionIconStyle: ObstructionIconStyle;
@@ -18,6 +22,10 @@ export const usePoiSettingsStore = create<PoiSettingsState>()(
     (set) => ({
       routeHints: true,
       setRouteHints: (routeHints) => set({ routeHints }),
+      sounds: true,
+      setSounds: (sounds) => set({ sounds }),
+      voice: true,
+      setVoice: (voice) => set({ voice }),
       iconDetailMode: "detailed",
       setIconDetailMode: (iconDetailMode) => set({ iconDetailMode }),
       obstructionIconStyle: ObstructionIconStyle.BARRIER,
