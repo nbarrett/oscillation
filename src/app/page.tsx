@@ -6,7 +6,7 @@ import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
 import packageJson from "../../package.json"
 import SplashScreen, { HowToPlay } from "@/components/SplashScreen"
-import { Clapperboard, Loader2, Menu, Settings, Users, LogOut, Copy, Check, Trophy, ScrollText, Shuffle, MapPin, type LucideIcon } from "lucide-react"
+import { Clapperboard, Loader2, Maximize, Menu, Settings, Users, LogOut, Copy, Check, Trophy, ScrollText, Shuffle, MapPin, type LucideIcon } from "lucide-react"
 import { AuthDialog } from "@/components/auth/auth-dialog"
 import { UserMenu } from "@/components/auth/user-menu"
 import { useMapStore } from "@/stores/map-store"
@@ -47,6 +47,7 @@ const GameSync = dynamic(() => import("@/components/GameSync"), { ssr: false })
 const GameLobby = dynamic(() => import("@/components/GameLobby"), { ssr: false })
 const BotTurnPlayer = dynamic(() => import("@/components/BotTurnPlayer"), { ssr: false })
 const ChatPanel = dynamic(() => import("@/components/ChatPanel"), { ssr: false })
+const BigScreenPanel = dynamic(() => import("@/components/BigScreenPanel"), { ssr: false })
 const PoiPicker = dynamic(() => import("@/components/PoiPicker"), { ssr: false })
 const ActivityLog = dynamic(() => import("@/components/ActivityLog"), { ssr: false })
 const CardBrowser = dynamic(() => import("@/components/CardBrowser"), { ssr: false })
@@ -146,6 +147,8 @@ export default function GamePage() {
   function handleLeaveGame() {
     if (sessionId && playerId) {
       leaveMutation.mutate({ sessionId, playerId })
+    } else {
+      leaveSession()
     }
   }
 
@@ -155,6 +158,10 @@ export default function GamePage() {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     }
+  }
+
+  function toggleFullScreen() {
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())
   }
 
   function refreshMapSize() {
@@ -176,6 +183,7 @@ export default function GamePage() {
   const validatingSession = !!sessionId && !sessionCheck.isFetched
   const inSession = !!sessionId && sessionCheck.isFetched && !!sessionCheck.data
   const inGame = inSession && (phase === "playing" || phase === "picking")
+  const bigScreen = inGame && !playerId
   const mobileTabs: MobileTab[] = [
     { key: "inventory", label: phase === "picking" ? "Places" : "Inventory", icon: MapPin, active: mobileView === "inventory", onSelect: () => showMobileView("inventory") },
     { key: "players", label: "Players", icon: Users, active: mobileView === "players", onSelect: () => showMobileView("players") },
@@ -203,8 +211,9 @@ export default function GamePage() {
           <button className="flex items-center gap-2 font-bold" aria-label="Game menu" onClick={() => showMobileView("players")}>
             <Menu size={21} /><span className="hidden md:inline">Oscillation<span className="text-white">.</span></span>
           </button>
-          {phase === "playing" && <GameObjectives onOpen={() => showMobileView("inventory")} />}
+          {phase === "playing" && !bigScreen && <GameObjectives onOpen={() => showMobileView("inventory")} />}
           <div className="ml-auto flex items-center gap-1">
+            {bigScreen && <button className="flex items-center gap-2 text-sm font-bold" onClick={toggleFullScreen}><Maximize size={19} /> Full screen</button>}
             {lastDrive && (
               <button aria-label="3D replay" className="flex items-center gap-2 whitespace-nowrap text-sm font-bold" onClick={() => setReplay(lastDrive)}>
                 <Clapperboard size={19} /> <span className="hidden sm:inline">3D replay</span>
@@ -275,8 +284,9 @@ export default function GamePage() {
               <div className="game-map relative min-w-0 flex-1">
                 <MapWithCars />
                 {phase === "playing" && <RoadDataIndicator />}
-                {phase === "playing" && <ChatPanel />}
+                {phase === "playing" && !bigScreen && <ChatPanel />}
               </div>
+              {bigScreen && phase === "playing" && <BigScreenPanel />}
             </div>
             <Dialog open={mobileView !== "map"} onOpenChange={open => { if (!open) showMobileView("map") }}>
               <DialogContent className="game-menu flex max-h-[92dvh] w-[min(94vw,840px)] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-card p-0 sm:rounded-[24px] [&>button]:rounded-full [&>button]:bg-muted [&>button]:p-2">

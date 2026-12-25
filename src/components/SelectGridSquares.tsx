@@ -21,6 +21,7 @@ export default function SelectGridSquares() {
   const start = useGameStore(s => s.playerStartGridKey)
   const local = useGameStore(s => s.localPlayerName === s.currentPlayerName)
   const sessionId = useGameStore(s => s.sessionId)
+  const bigScreen = useGameStore(s => !s.playerId)
   const showAll = useGameStore(s => s.showAllRoutes)
   const roadStatus = useGameStore(s => s.roadDataStatus)
   const lastFit = useRef("")
@@ -120,7 +121,7 @@ export default function SelectGridSquares() {
   return playing ? (
     <>
       {start && <ValidMoveHighlights targets={targets} watching={!local} />}
-      <DiceRoller />
+      {!bigScreen && <DiceRoller />}
     </>
   ) : null
 }

@@ -54,6 +54,8 @@ export default function GameLobby() {
   function handleLeave() {
     if (sessionId && playerId) {
       leaveMutation.mutate({ sessionId, playerId })
+    } else {
+      leaveSession()
     }
   }
 

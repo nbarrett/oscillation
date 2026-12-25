@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useSession, signIn } from "next-auth/react"
-import { Users, Plus, LogIn, Check, Loader2, UserPlus, ChevronLeft, ChevronRight, X, Shuffle, Search } from "lucide-react"
+import { Users, Plus, LogIn, Check, Loader2, UserPlus, ChevronLeft, ChevronRight, X, Shuffle, Search, MonitorPlay } from "lucide-react"
 import { trpc } from "@/lib/trpc/client"
 import { useGameStore } from "@/stores/game-store"
 import { useCarStore, carLabelForStyle, CAR_ICON_OPTIONS, type CarStyle } from "@/stores/car-store"
@@ -25,6 +25,7 @@ import AddStartingPointDialog from "./AddStartingPointDialog"
 import { STARTING_BOARDS } from "@/lib/starting-boards"
 import { asTitle, timeAgo, log } from "@/lib/utils"
 import { type AreaSize, AREA_SIZES, AREA_SIZE_PRESETS, DEFAULT_AREA_SIZE } from "@/lib/area-size"
+import { unlockSounds } from "@/lib/sounds"
 import { shuffleDeck } from "@/lib/card-decks"
 import { POI_CATEGORIES, POI_CATEGORY_LABELS, MIN_POIS_PER_CATEGORY } from "@/lib/poi-categories"
 import { useShallow } from "zustand/react/shallow"
@@ -408,6 +409,16 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
       chance,
       travel,
     })
+  }
+
+  function watchGame() {
+    const game = availableGames?.find(g => g.code === joinCode && g.phase !== "ended")
+    if (!game) {
+      setError("Choose the game to show on this screen")
+      return
+    }
+    unlockSounds()
+    useGameStore.setState({ sessionId: game.id, playerId: null, sessionCode: game.code })
   }
 
   function handleJoin() {
@@ -929,6 +940,10 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
               Join Game
             </Button>
           </div>
+          <Button variant="ghost" className="h-auto w-full gap-2 whitespace-normal py-2 text-primary" onClick={watchGame}>
+            <MonitorPlay className="h-5 w-5" />
+            Watch on a big screen, without playing
+          </Button>
         </div>
       </div>
     )

@@ -632,6 +632,23 @@ img[src*="tesla-white.png"] {
 @keyframes pickup-pulse { to { box-shadow: 0 0 0 3px white, 0 0 0 12px #ffc72c, 0 3px 14px 10px #34210a55; } }
 @media (prefers-reduced-motion: reduce) { .game-map .landing-selected.landing-pickup { animation: none; } }
 
+.big-screen-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 18px;
+  width: 370px;
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--color-card);
+}
+.big-screen-panel .route-guide { margin: 0; }
+.big-screen-panel .route-guide strong { font-size: 19px; }
+.big-screen-panel .route-guide strong + span { font-size: 15px; }
+@media (min-width: 1700px) { .big-screen-panel { zoom: 1.35; } }
+@media (min-width: 3000px) { .big-screen-panel { zoom: 2.2; } }
+@media (max-width: 800px) { .big-screen-panel { width: 300px; } }
+
 .route-guide { display: flex; align-items: center; gap: 9px; margin: 0 16px 13px; color: var(--color-muted-foreground); }
 .route-guide-collects { padding: 9px 11px; border-radius: 13px; background: #ffc72c; color: #33230a; }
 

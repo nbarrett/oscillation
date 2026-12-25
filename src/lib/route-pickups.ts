@@ -28,18 +28,19 @@ export function pickupMessage({ tokens, wins }: RoutePickup) {
   return "Yes! This route collects " + new Intl.ListFormat("en-GB").format(tokens.map(tokenAt)) + "."
 }
 
-export function pickupOverview(pickups: RoutePickup[]) {
+export function pickupOverview(pickups: RoutePickup[], driver: string | null = null) {
+  const whose = driver ? driver + "’s" : "your"
   const collecting = pickups.filter(({ tokens, wins }) => tokens.length || wins).length
   if (!collecting) return "None of these routes collects a token this time."
-  if (pickups.length === 1) return "Your only route collects a token."
+  if (pickups.length === 1) return (driver ? whose : "Your") + " only route collects a token."
   if (collecting === pickups.length) return "Every route collects a token."
-  return collecting + " of your " + pickups.length + " routes " + (collecting === 1 ? "collects" : "collect") + " a token."
+  return collecting + " of " + whose + " " + pickups.length + " routes " + (collecting === 1 ? "collects" : "collect") + " a token."
 }
 
-export function spokenRoute(pickups: RoutePickup[], index: number, edge: boolean, opening: boolean) {
+export function spokenRoute(pickups: RoutePickup[], index: number, edge: boolean, opening: boolean, driver: string | null = null) {
   const pickup = pickups[index]
   if (!pickup) return null
-  const overview = opening ? "You have " + pluraliseWithCount(pickups.length, "route") + ". " + pickupOverview(pickups).replace("of your " + pluraliseWithCount(pickups.length, "route"), "of them") + " " : ""
+  const overview = opening ? (driver ? driver + " has " : "You have ") + pluraliseWithCount(pickups.length, "route") + ". " + pickupOverview(pickups).replace("of your " + pluraliseWithCount(pickups.length, "route"), "of them") + " " : ""
   const verdict = pickupMessage(pickup) ?? "No token on this one."
   return overview + "Route " + (index + 1) + ". " + verdict + (edge ? " It goes to the edge of the board." : "")
 }

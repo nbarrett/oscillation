@@ -21,6 +21,11 @@ describe("tokens on offer while choosing a route", () => {
     expect(pickupOverview(pickups)).toBe("1 of your 2 routes collects a token.")
     expect(spokenRoute(pickups, 1, false, true)).toBe("You have 2 routes. 1 of them collects a token. Route 2. No token on this one.")
   })
+  it("names the driver on the big screen", () => {
+    const pickups = routePickups(race, { posts, held: [], stock })
+    expect(pickupOverview(pickups, "Alex")).toBe("1 of Alex’s 2 routes collects a token.")
+    expect(spokenRoute(pickups, 0, false, true, "Alex")).toBe("Alex has 2 routes. 1 of them collects a token. Route 1. Yes! This route collects the blue token at the pub.")
+  })
   it("ignores tokens already held or used up", () => {
     expect(routePickups(race, { posts, held: [postId(pub)], stock })[0].tokens).toEqual([])
     expect(routePickups(race, { posts, held: [], stock: { ...stock, [postId(pub)]: 0 } })[0].tokens).toEqual([])

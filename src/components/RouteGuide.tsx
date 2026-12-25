@@ -10,7 +10,7 @@ import { hush, playSounds, speak } from "@/lib/sounds"
 import { cn } from "@/lib/cn"
 import { PostToken } from "./PostToken"
 
-export default function RouteGuide({ watching }: { watching: boolean }) {
+export default function RouteGuide({ watching, bigScreen = false }: { watching: boolean; bigScreen?: boolean }) {
   const index = useGameStore(s => s.previewPathIndex)
   const revision = useGameStore(s => s.race?.revision ?? null)
   const edge = useGameStore(s => !!s.race?.exits?.[s.previewPathIndex])
@@ -22,11 +22,14 @@ export default function RouteGuide({ watching }: { watching: boolean }) {
   const pickup = pickups[index]
   const message = pickup ? pickupMessage(pickup) : null
   const collects = !!message
-  const opening = spokenRoute(pickups, index, edge, true)
+  const turn = useGameStore(s => s.currentPlayerName)
+  const driver = bigScreen ? turn : null
+  const silent = watching && !bigScreen
+  const opening = spokenRoute(pickups, index, edge, true, driver)
   const verdict = spokenRoute(pickups, index, edge, false)
 
   useEffect(() => {
-    if (watching || !verdict) return
+    if (silent || !verdict) return
     const timer = window.setTimeout(() => {
       if (sounds && collects) playSounds(["chime"])
       if (voice) speak(introduced.current === revision ? verdict : opening ?? verdict)
@@ -36,15 +39,15 @@ export default function RouteGuide({ watching }: { watching: boolean }) {
       window.clearTimeout(timer)
       hush()
     }
-  }, [watching, index, revision, sounds, voice, collects, opening, verdict])
+  }, [silent, index, revision, sounds, voice, collects, opening, verdict])
 
-  if (!pickup || (watching && !collects)) return null
+  if (!pickup || (silent && !collects)) return null
   return (
     <div className={cn("route-guide", collects && "route-guide-collects")}>
       {pickup.tokens.map(category => <PostToken key={category} category={category} held={false} size={38} icon={icons[category]} />)}
       <span className="min-w-0 flex-1">
         {collects && <strong className="block text-sm leading-tight">{message}</strong>}
-        <span className="block text-xs">{watching ? null : pickupOverview(pickups)}</span>
+        <span className="block text-xs">{silent ? null : pickupOverview(pickups, driver)}</span>
       </span>
     </div>
   )
