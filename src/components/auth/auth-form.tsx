@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react"
 import { trpc } from "@/lib/trpc/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PinInput } from "@/components/ui/pin-input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MapPreviewHeader } from "@/components/ui/map-preview"
@@ -19,27 +20,6 @@ function ErrorMessage({ message }: { message: string }) {
     <div className="p-3 rounded-md bg-destructive/10 border border-destructive/20">
       <p className="text-sm text-destructive">{message}</p>
     </div>
-  )
-}
-
-function PinInput({ id, name, placeholder, disabled }: {
-  id: string
-  name: string
-  placeholder: string
-  disabled: boolean
-}) {
-  return (
-    <Input
-      id={id}
-      name={name}
-      type="password"
-      inputMode="numeric"
-      maxLength={4}
-      placeholder={placeholder}
-      disabled={disabled}
-      autoComplete="new-password"
-      data-form-type="other"
-    />
   )
 }
 
@@ -149,9 +129,9 @@ export function AuthForm({ onSuccess, showMapPreview = true }: AuthFormProps) {
       {showMapPreview && <MapPreviewHeader height="h-64" />}
 
       <div className="p-6">
-        <Tabs defaultValue="login">
+        <Tabs defaultValue="login" onValueChange={() => setError(null)}>
           <TabsList className="grid w-full grid-cols-2 mb-4">
-            <TabsTrigger value="login">Login</TabsTrigger>
+            <TabsTrigger value="login">Sign In</TabsTrigger>
             <TabsTrigger value="register">Register</TabsTrigger>
           </TabsList>
 

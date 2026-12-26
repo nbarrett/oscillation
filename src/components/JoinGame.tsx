@@ -9,6 +9,7 @@ import { useCarStore, carLabelForStyle, CAR_ICON_OPTIONS, type CarStyle } from "
 import CarIconSelector from "./CarIconSelector"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PinInput } from "@/components/ui/pin-input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MapPreviewHeader } from "@/components/ui/map-preview"
@@ -41,33 +42,6 @@ function ErrorMessage({ message }: { message: string }) {
     <div className="p-3 rounded-md bg-destructive/10 border border-destructive/20">
       <p className="text-sm text-destructive">{message}</p>
     </div>
-  )
-}
-
-function PinInput({ id, name, value, onChange, placeholder, disabled, error }: {
-  id: string
-  name: string
-  value: string
-  onChange: (value: string) => void
-  placeholder: string
-  disabled: boolean
-  error?: boolean
-}) {
-  return (
-    <Input
-      id={id}
-      name={name}
-      type="password"
-      inputMode="numeric"
-      maxLength={4}
-      placeholder={placeholder}
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 4))}
-      disabled={disabled}
-      autoComplete="new-password"
-      data-form-type="other"
-      className={error ? "border-destructive focus-visible:ring-destructive" : ""}
-    />
   )
 }
 
@@ -986,7 +960,7 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                     name="login-pin"
                     placeholder="4-digit PIN"
                     value={loginPin}
-                    onChange={setLoginPin}
+                    onPinChange={setLoginPin}
                     disabled={isAuthLoading}
                   />
                 </div>
@@ -1018,9 +992,9 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                     name="register-pin"
                     placeholder="4-digit PIN"
                     value={registerPin}
-                    onChange={setRegisterPin}
+                    onPinChange={setRegisterPin}
                     disabled={isAuthLoading}
-                    error={pinMismatch}
+                    invalid={pinMismatch}
                   />
                 </div>
                 <div className="space-y-2">
@@ -1030,9 +1004,9 @@ export default function JoinGame({ startingPosition }: JoinGameProps) {
                     name="confirm-pin"
                     placeholder="Confirm PIN"
                     value={confirmPin}
-                    onChange={setConfirmPin}
+                    onPinChange={setConfirmPin}
                     disabled={isAuthLoading}
-                    error={pinMismatch}
+                    invalid={pinMismatch}
                   />
                 </div>
                 {pinMismatch && <ErrorMessage message="PINs do not match" />}

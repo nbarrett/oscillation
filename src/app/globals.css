@@ -322,6 +322,8 @@ img[src*="tesla-white.png"] {
   animation: setup-drift 45s ease-in-out infinite alternate;
 }
 
+.game-setup:has(input:focus) .setup-scene img, body:has([role=dialog]) .setup-scene img { animation-play-state: paused; }
+
 .setup-scene::after {
   content: "";
   position: absolute;
