@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { ObstructionIconStyle } from "./poi-icons";
+import { Phrasing } from "@/lib/route-pickups";
 
 export type IconDetailMode = "detailed" | "simple";
 
@@ -11,6 +12,10 @@ interface PoiSettingsState {
   setSounds: (enabled: boolean) => void;
   voice: boolean;
   setVoice: (enabled: boolean) => void;
+  voiceId: string | null;
+  phrasing: Phrasing;
+  setPhrasing: (phrasing: Phrasing) => void;
+  setVoiceId: (voiceId: string) => void;
   iconDetailMode: IconDetailMode;
   setIconDetailMode: (mode: IconDetailMode) => void;
   obstructionIconStyle: ObstructionIconStyle;
@@ -26,6 +31,10 @@ export const usePoiSettingsStore = create<PoiSettingsState>()(
       setSounds: (sounds) => set({ sounds }),
       voice: true,
       setVoice: (voice) => set({ voice }),
+      voiceId: null,
+      phrasing: Phrasing.BRITISH,
+      setPhrasing: (phrasing) => set({ phrasing }),
+      setVoiceId: (voiceId) => set({ voiceId }),
       iconDetailMode: "detailed",
       setIconDetailMode: (iconDetailMode) => set({ iconDetailMode }),
       obstructionIconStyle: ObstructionIconStyle.BARRIER,

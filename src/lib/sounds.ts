@@ -1,3 +1,5 @@
+import { usePoiSettingsStore } from "@/stores/poi-settings-store"
+import { chosenVoice } from "@/lib/voices"
 import { type PoiCategory } from "@/lib/poi-categories"
 
 export type SoundName = PoiCategory | "drive" | "cheer" | "chime"
@@ -149,7 +151,8 @@ export function speak(text: string) {
   if (!voices) return
   voices.cancel()
   const speech = new SpeechSynthesisUtterance(text)
-  speech.lang = "en-GB"
-  speech.voice = voices.getVoices().find(voice => voice.lang.replace("_", "-") === "en-GB") ?? null
+  const voice = chosenVoice(voices.getVoices(), usePoiSettingsStore.getState().voiceId)
+  speech.voice = voice
+  speech.lang = voice?.lang ?? "en-GB"
   voices.speak(speech)
 }

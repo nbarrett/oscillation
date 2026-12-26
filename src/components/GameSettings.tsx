@@ -23,6 +23,7 @@ import PhoneIconSelector from "./PhoneIconSelector"
 import SchoolIconSelector from "./SchoolIconSelector"
 import ObstructionIconSelector from "./ObstructionIconSelector"
 import IconDetailToggle from "./IconDetailToggle"
+import VoiceSelector from "./VoiceSelector"
 import MapPositions from "./MapPositions"
 
 interface SwitchProps {
@@ -132,6 +133,7 @@ export default function GameSettings() {
         <SettingSwitch label="Show all routes" detail="Compare every possible path on the map." icon={Route} checked={all} onChange={setAll} />
         <SettingSwitch label="Sounds" detail="Tyres, bells and cheering, on this device only." icon={Volume2} checked={sounds} onChange={setSounds} />
         <SettingSwitch label="Spoken routes" detail="On your go, a voice says what each route collects." icon={MessageCircle} checked={voice} onChange={setVoice} />
+        {voice && <VoiceSelector />}
         {explorer && <SettingSwitch label="Calmer Explorer map" detail="Soften the map so A and B roads stand out. Turn off for full colour." icon={Palette} checked={calmMap} onChange={setCalmMap} />}
         <div className="p-3 sm:px-4">
           <div className="flex items-center gap-3">

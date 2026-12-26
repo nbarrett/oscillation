@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { pickupMessage, pickupOverview, routePickups, spokenRoute } from "@/lib/route-pickups"
+import { Phrasing, pickupMessage, pickupOverview, routePickups, spokenRoute } from "@/lib/route-pickups"
 import { POI_CATEGORIES } from "@/lib/poi-categories"
 import { postId, postKey } from "@/lib/race"
 import { gridKeyToLatLng } from "@/lib/road-data"
@@ -19,12 +19,17 @@ describe("tokens on offer while choosing a route", () => {
     expect(pickups.map(p => p.tokens)).toEqual([["pub"], []])
     expect(pickupMessage(pickups[0])).toBe("Yes! This route collects the blue token at the pub.")
     expect(pickupOverview(pickups)).toBe("1 of your 2 routes collects a token.")
-    expect(spokenRoute(pickups, 1, false, true)).toBe("You have 2 routes. 1 of them collects a token. Route 2. No token on this one.")
+    expect(spokenRoute(pickups, 1, false, true)).toBe("You have 2 routes. 1 of them collects a token. Route 2. Lovely scenery, but no token.")
   })
   it("names the driver on the big screen", () => {
     const pickups = routePickups(race, { posts, held: [], stock })
     expect(pickupOverview(pickups, "Alex")).toBe("1 of Alex’s 2 routes collects a token.")
-    expect(spokenRoute(pickups, 0, false, true, "Alex")).toBe("Alex has 2 routes. 1 of them collects a token. Route 1. Yes! This route collects the blue token at the pub.")
+    expect(spokenRoute(pickups, 0, false, true, "Alex")).toBe("Alex has 2 routes. 1 of them collects a token. Route 1. Splendid! This route collects the blue token at the pub.")
+  })
+  it("can talk like Dudley", () => {
+    const pickups = routePickups(race, { posts, held: [], stock })
+    expect(spokenRoute(pickups, 0, false, true, null, Phrasing.BLACK_COUNTRY)).toBe("Ow bist? Yow’ve got 2 routes. 1 of them collects a token. Route 1. Bostin! This route collects the blue token at the pub.")
+    expect(spokenRoute(pickups, 1, false, false, "Alex", Phrasing.BLACK_COUNTRY)).toBe("Route 2. There ay a token on this un.")
   })
   it("ignores tokens already held or used up", () => {
     expect(routePickups(race, { posts, held: [postId(pub)], stock })[0].tokens).toEqual([])

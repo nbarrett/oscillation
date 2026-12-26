@@ -16,6 +16,7 @@ export default function RouteGuide({ watching, bigScreen = false }: { watching: 
   const edge = useGameStore(s => !!s.race?.exits?.[s.previewPathIndex])
   const sounds = usePoiSettingsStore(s => s.sounds)
   const voice = usePoiSettingsStore(s => s.voice)
+  const phrasing = usePoiSettingsStore(s => s.phrasing)
   const icons = useCategoryIconSvgs()
   const pickups = useRoutePickups()
   const introduced = useRef<number | null>(null)
@@ -25,8 +26,8 @@ export default function RouteGuide({ watching, bigScreen = false }: { watching: 
   const turn = useGameStore(s => s.currentPlayerName)
   const driver = bigScreen ? turn : null
   const silent = watching && !bigScreen
-  const opening = spokenRoute(pickups, index, edge, true, driver)
-  const verdict = spokenRoute(pickups, index, edge, false)
+  const opening = spokenRoute(pickups, index, edge, true, driver, phrasing)
+  const verdict = spokenRoute(pickups, index, edge, false, driver, phrasing)
 
   useEffect(() => {
     if (silent || !verdict) return
