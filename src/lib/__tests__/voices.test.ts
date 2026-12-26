@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { chosenVoice, rankedVoices, voiceLabel } from "@/lib/voices"
+import { Phrasing } from "@/lib/route-pickups"
+import { accentVoice, chosenVoice, rankedVoices, voiceLabel } from "@/lib/voices"
 
 const voice = (name: string, lang: string) => ({ name, lang, voiceURI: name })
 const device = [
@@ -15,6 +16,12 @@ describe("choosing a voice", () => {
     expect(chosenVoice(device, "Moira")?.name).toBe("Moira")
     expect(chosenVoice(device, "Someone else")?.name).toBe("Serena (Premium)")
     expect(chosenVoice([], null)).toBeNull()
+  })
+  it("matches Irish and Scottish wording to an accent the device has", () => {
+    expect(accentVoice(device, Phrasing.IRISH)?.name).toBe("Moira")
+    expect(accentVoice(device, Phrasing.SCOTTISH)).toBeNull()
+    expect(accentVoice([...device, voice("Fiona", "en-GB-u-sd-gbsct")], Phrasing.SCOTTISH)?.name).toBe("Fiona")
+    expect(accentVoice(device, Phrasing.BLACK_COUNTRY)).toBeNull()
   })
   it("shows short names with their accent", () => {
     expect(device.map(voiceLabel).slice(2, 5)).toEqual(["Eddy", "Moira · Ireland", "Daniel"])

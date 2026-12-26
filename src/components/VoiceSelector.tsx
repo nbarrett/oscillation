@@ -5,7 +5,7 @@ import { Play } from "lucide-react"
 import { usePoiSettingsStore } from "@/stores/poi-settings-store"
 import { PHRASEBOOKS, Phrasing } from "@/lib/route-pickups"
 import { speak } from "@/lib/sounds"
-import { chosenVoice, rankedVoices, VoiceGroup, voiceGroup, voiceLabel } from "@/lib/voices"
+import { accentVoice, chosenVoice, rankedVoices, VoiceGroup, voiceGroup, voiceLabel } from "@/lib/voices"
 
 const SELECT = "h-10 min-w-0 rounded-xl border bg-card px-3 text-sm font-semibold"
 const NONE: SpeechSynthesisVoice[] = []
@@ -34,6 +34,14 @@ export default function VoiceSelector() {
   const available = useSyncExternalStore(subscribe, deviceVoices, () => NONE)
   const voices = rankedVoices(available)
   const chosen = chosenVoice(available, preferred)
+
+  function choosePhrasing(value: Phrasing) {
+    const match = accentVoice(available, value)
+    setPhrasing(value)
+    if (match) setVoiceId(match.voiceURI)
+    playSample()
+  }
+
   if (!chosen) return <p className="p-3 pl-12 text-xs text-muted-foreground">This device has no English voices to choose from.</p>
 
   return (
@@ -52,7 +60,7 @@ export default function VoiceSelector() {
       <button type="button" onClick={playSample} className="flex h-10 items-center gap-1.5 rounded-xl bg-primary/10 px-3 text-sm font-bold text-primary hover:bg-primary/15">
         <Play size={15} /> Try it
       </button>
-      <select aria-label="Way of speaking" value={phrasing} onChange={event => { setPhrasing(event.target.value as Phrasing); playSample() }}
+      <select aria-label="Way of speaking" value={phrasing} onChange={event => choosePhrasing(event.target.value as Phrasing)}
         className={SELECT + " w-full"}>
         {Object.values(Phrasing).map(value => <option key={value} value={value}>{PHRASEBOOKS[value].label}</option>)}
       </select>

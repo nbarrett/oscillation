@@ -5,6 +5,8 @@ import { pluraliseWithCount } from "@/lib/utils"
 export enum Phrasing {
   BRITISH = "british",
   BLACK_COUNTRY = "black-country",
+  SCOTTISH = "scottish",
+  IRISH = "irish",
 }
 
 interface Phrasebook {
@@ -26,6 +28,18 @@ export const PHRASEBOOKS: Record<Phrasing, Phrasebook> = {
     opening: driver => "Ow bist? " + (driver ? driver + "’s got " : "Yow’ve got "),
     cheers: ["Bostin!", "Oh ar, lovely!", "That’s a good un, bab!", "Goo on, our kid!"],
     shrugs: ["Nothing on this un, bab.", "There ay a token on this un.", "Yow doh want that un.", "No token. It’s black over Bill’s mother’s."],
+  },
+  [Phrasing.SCOTTISH]: {
+    label: "Scottish",
+    opening: driver => "Right then! " + (driver ? driver + " has " : "Ye have "),
+    cheers: ["Och aye!", "Pure dead brilliant!", "Yer a wee star!", "That’s a belter!"],
+    shrugs: ["Och, nothing on this one.", "Not a token in sight. Dinnae fash.", "Nae luck on this one.", "Bonnie views, but nae token."],
+  },
+  [Phrasing.IRISH]: {
+    label: "Irish",
+    opening: driver => "How’s she cutting? " + (driver ? driver + " has " : "You have "),
+    cheers: ["Ah, grand!", "Now you’re sucking diesel!", "That’s only gorgeous!", "Fair play to you!"],
+    shrugs: ["Ah sure, there’s nothing on this one.", "Not a token on it, God love you.", "Divil a token on this one.", "No token, but sure it’s a grand spin."],
   },
 }
 

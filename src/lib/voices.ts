@@ -1,3 +1,5 @@
+import { Phrasing } from "@/lib/route-pickups"
+
 export type VoiceChoice = Pick<SpeechSynthesisVoice, "name" | "lang" | "voiceURI">
 
 export enum VoiceGroup {
@@ -31,6 +33,13 @@ export function rankedVoices<T extends VoiceChoice>(voices: readonly T[]): T[] {
 
 export function chosenVoice<T extends VoiceChoice>(voices: readonly T[], preferred: string | null): T | null {
   return voices.find(voice => voice.voiceURI === preferred) ?? rankedVoices(voices)[0] ?? null
+}
+
+export function accentVoice<T extends VoiceChoice>(voices: readonly T[], phrasing: Phrasing): T | null {
+  const ranked = rankedVoices(voices)
+  if (phrasing === Phrasing.IRISH) return ranked.find(voice => region(voice).startsWith("en-ie")) ?? null
+  if (phrasing === Phrasing.SCOTTISH) return ranked.find(voice => /fiona|scot|gbsct/i.test([voice.name, voice.lang, voice.voiceURI].join(" "))) ?? null
+  return null
 }
 
 export function voiceLabel(voice: VoiceChoice) {
